@@ -23,7 +23,7 @@ interface Actions {
   payBill: (id: string) => void
   saveGoal: (g: Partial<Goal> & Pick<Goal, 'name' | 'target'>) => void
   deleteGoal: (id: string) => void
-  contribute: (goalId: string, amount: number, memberId: MemberId) => void
+  contribute: (goalId: string, amount: number, memberId: MemberId, initial?: boolean) => void
   settle: (from: MemberId, amount: number) => void
 }
 export type Store = Data & Actions
@@ -82,9 +82,9 @@ const creator = (set: (fn: (s: Store) => Partial<Store>) => void, get: () => Sto
         : [...s.goals, { icon: 'Target', color: '#00b894', contributions: [], ...g, id: uid() }],
     })),
   deleteGoal: (id) => set((s) => ({ goals: s.goals.filter((g) => g.id !== id) })),
-  contribute: (goalId, amount, memberId) =>
+  contribute: (goalId, amount, memberId, initial) =>
     set((s) => ({
-      goals: s.goals.map((g) => (g.id === goalId ? { ...g, contributions: [...g.contributions, { id: uid(), date: today(), amount, memberId }] } : g)),
+      goals: s.goals.map((g) => (g.id === goalId ? { ...g, contributions: [...g.contributions, { id: uid(), date: today(), amount, memberId, ...(initial ? { initial: true } : {}) }] } : g)),
     })),
   settle: (from, amount) => get().saveTx({ type: 'settle', amount, paidBy: from, scope: 'shared', note: 'Saldar cuentas' }),
 })

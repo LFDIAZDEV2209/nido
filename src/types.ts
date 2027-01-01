@@ -56,6 +56,8 @@ export interface Contribution {
   date: string
   amount: number
   memberId: MemberId
+  /** plata que ya existía antes de usar Nido: suma a la meta, no al ahorro del mes */
+  initial?: boolean
 }
 
 export interface Goal {

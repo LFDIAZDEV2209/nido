@@ -92,7 +92,7 @@ export function summary(d: Data, mk: string, view: View = 'all'): MonthSummary {
   for (const r of byCat) byPriority[r.cat.priority] += r.spent
   const saved = d.goals
     .flatMap((g) => g.contributions)
-    .filter((c) => monthKey(c.date) === mk && (view === 'all' || c.memberId === view))
+    .filter((c) => !c.initial && monthKey(c.date) === mk && (view === 'all' || c.memberId === view))
     .reduce((s, c) => s + c.amount, 0)
   const budget = byCat.reduce((s, r) => s + r.budget, 0)
   return { income, incomeIsPlanned, spent, saved, free: income - spent - saved, budget, byCat, byPriority }

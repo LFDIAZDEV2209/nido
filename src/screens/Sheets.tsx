@@ -258,6 +258,7 @@ function ContribForm({ goal }: { goal: import('../types').Goal }) {
   const [amount, setAmount] = useState(0)
   const [who, setWho] = useState<MemberId>(s.settings.me)
   const [dir, setDir] = useState<'in' | 'out'>('in')
+  const [initial, setInitial] = useState(false)
   const saved = goalSaved(goal)
   return (
     <>
@@ -273,7 +274,13 @@ function ContribForm({ goal }: { goal: import('../types').Goal }) {
       <Field label="¿Quién?">
         <WhoPicker value={who} onChange={setWho} />
       </Field>
-      <SaveRow disabled={amount <= 0 || (dir === 'out' && amount > saved)} onSave={() => (s.contribute(goal.id, dir === 'in' ? amount : -amount, who), close())} />
+      {dir === 'in' && (
+        <label className="mb-4 flex items-center gap-3 rounded-2xl bg-card2 p-3 text-sm font-semibold">
+          <input type="checkbox" className="size-5 accent-[var(--accent)]" checked={initial} onChange={(e) => setInitial(e.target.checked)} />
+          Ya lo tenía ahorrado (no cuenta como ahorro de este mes)
+        </label>
+      )}
+      <SaveRow disabled={amount <= 0 || (dir === 'out' && amount > saved)} onSave={() => (s.contribute(goal.id, dir === 'in' ? amount : -amount, who, dir === 'in' && initial), close())} />
     </>
   )
 }
