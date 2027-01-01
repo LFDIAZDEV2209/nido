@@ -53,7 +53,7 @@ export function demoData(currency = 'COP'): Data {
   const step = stepFor(currency)
   const $ = (cop: number) => Math.max(step / 10, round(cop * scale, step / 10))
   const d = emptyData()
-  d.settings = { ...d.settings, currency, onboarded: true }
+  d.settings = { ...d.settings, currency, onboarded: true, demo: true }
   d.members.a = { ...d.members.a, name: 'Felipe', income: $(6200000) }
   d.members.b = { ...d.members.b, name: 'Laura', income: $(4800000) }
   d.categories = defaultCategories(d.members.a.income + d.members.b.income, currency)

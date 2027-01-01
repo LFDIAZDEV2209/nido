@@ -86,6 +86,7 @@ let applying = false
  * Lo que cambió en un solo lado se copia al otro; si cambió en ambos, gana este dispositivo.
  */
 async function cycle() {
+  if (useStore.getState().settings.demo) return // el ejemplo jamás sube a la nube
   const st = load()
   const local = localFlat()
   const { v, schema } = await getMeta()
@@ -164,6 +165,8 @@ export async function syncNow() {
 }
 
 export function connected(email: string) {
+  // entrar desde el ejemplo: se descarta el ejemplo para no mezclarlo con los datos reales
+  if (useStore.getState().settings.demo) useStore.getState().reset()
   useCloud.setState({ email })
   void syncNow()
 }

@@ -29,7 +29,7 @@ export function Home() {
   const mode = getMode(d)
   const sm = summary(d, mk, view)
   const cloudEmail = useCloud((c) => c.email)
-  const al = [...(cloudEmail ? [] : [{ id: 'cloud', icon: 'CloudOff', tone: 'info' as const, text: 'Sin sincronizar', go: 'hogar' as const }]), ...alerts(d, mk, (n) => fmt(n, true))]
+  const al = [...(cloudEmail || s.settings.demo ? [] : [{ id: 'cloud', icon: 'CloudOff', tone: 'info' as const, text: 'Sin sincronizar', go: 'hogar' as const }]), ...alerts(d, mk, (n) => fmt(n, true))]
   const recent = useUI((u) => u.recent)
   const occAll = occurrences(d, mk, today())
   const pendingAll = occAll.filter(isPending)
@@ -121,6 +121,18 @@ export function Home() {
       </header>
 
       <div className="mx-auto grid max-w-xl grid-cols-[minmax(0,1fr)] gap-4 px-4 pt-4 lg:max-w-none lg:grid-cols-2 lg:px-0">
+        {/* ───── Ejemplo ───── */}
+        {s.settings.demo && (
+          <div className="card flex items-center gap-3 border-2 border-accent/40 p-4 lg:col-span-2">
+            <span className="grad grid size-11 shrink-0 place-items-center rounded-2xl text-white">{(() => { const I = icon('Sparkles'); return <I size={20} /> })()}</span>
+            <div className="min-w-0 flex-1">
+              <p className="font-display font-bold">Datos de ejemplo</p>
+              <p className="text-xs text-mute">Nada de esto es suyo ni se guarda en la nube.</p>
+            </div>
+            <Btn kind="soft" onClick={() => s.reset()}>Salir del ejemplo</Btn>
+          </div>
+        )}
+
         {/* ───── Modo ───── */}
         {mode !== 'normal' && (
           <Rise className="lg:col-span-2">

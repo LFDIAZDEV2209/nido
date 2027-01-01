@@ -125,6 +125,8 @@ export interface Settings {
   me: MemberId
   onboarded: boolean
   notify: boolean
+  /** datos de ejemplo: solo para explorar, nunca se sincronizan */
+  demo?: boolean
 }
 
 export interface Data {

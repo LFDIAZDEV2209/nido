@@ -204,8 +204,8 @@ export function Hogar() {
               <input ref={file} type="file" accept="application/json" hidden onChange={(e) => (importData(e.target.files?.[0]), (e.target.value = ''))} />
             </div>
             <div className="flex flex-wrap gap-2 border-t border-line pt-4">
-              <Btn kind="ghost" iconName="Sparkles" onClick={() => confirm('Se reemplazan los datos por un ejemplo. ¿Continuar?') && s.replace(demoData(s.settings.currency))}>Cargar ejemplo</Btn>
-              <Btn kind="danger" iconName="Trash2" onClick={() => confirm('Se borra todo en este dispositivo. ¿Seguro?') && s.reset()}>Borrar todo</Btn>
+              <Btn kind="ghost" iconName="Sparkles" onClick={() => confirm(cloud.email ? 'Se cierra la sesión (la nube no se toca) y este dispositivo queda con datos de ejemplo. ¿Continuar?' : 'Se reemplazan los datos de este dispositivo por un ejemplo. ¿Continuar?') && (disconnect(), s.replace(demoData(s.settings.currency)))}>Cargar ejemplo</Btn>
+              <Btn kind="danger" iconName="Trash2" onClick={() => confirm(cloud.email ? 'Se cierra la sesión y se borra todo en este dispositivo. Lo que está en la nube no se toca. ¿Seguro?' : 'Se borra todo en este dispositivo. ¿Seguro?') && (disconnect(), s.reset())}>Borrar todo</Btn>
             </div>
           </section>
         </Rise>

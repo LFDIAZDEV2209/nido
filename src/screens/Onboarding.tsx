@@ -8,11 +8,13 @@ import { Btn, Field, MoneyInput } from '../ui/kit'
 import { Coin, HeroBg } from '../ui/Hero3D'
 import { EMOJIS } from '../ui/icons'
 import { useUI } from '../ui/useUI'
+import { disconnect, useCloud } from '../cloud/sync'
 
 export function Onboarding() {
   const s = useStore()
   const [step, setStep] = useState(0)
   const open = useUI((u) => u.open)
+  const cloud = useCloud()
   const ok = step === 0 || (step === 1 && s.members.a.name.trim() && s.members.b.name.trim()) || step === 2
   const finish = () => {
     const total = s.members.a.income + s.members.b.income
@@ -77,10 +79,19 @@ export function Onboarding() {
             {step === 0 ? 'Empezar' : step === 1 ? 'Seguir' : 'Crear nuestro Nido'}
           </motion.button>
         </div>
-        {step === 0 && (
+        {step === 0 && !cloud.email && (
           <motion.button whileTap={{ scale: 0.96 }} onClick={() => open({ k: 'login' })} className="mt-3 w-full rounded-2xl bg-white/20 py-3.5 font-display text-lg font-bold backdrop-blur">
             Ya tenemos un Nido · Entrar
           </motion.button>
+        )}
+        {step === 0 && cloud.email && (
+          <div role="status" className="mt-3 rounded-2xl bg-white/20 p-4 text-sm backdrop-blur">
+            <p className="font-bold">Entraste como {cloud.email}</p>
+            <p className="mt-1 text-white/90">
+              {cloud.status === 'syncing' ? 'Buscando su hogar en la nube…' : 'Aún no hay un hogar en la nube. Créalo aquí con «Empezar», o entra primero desde el dispositivo donde ya lo crearon y toca Hogar → Entrar.'}
+            </p>
+            <button onClick={() => disconnect()} className="mt-2 font-bold underline underline-offset-4">Salir de esta cuenta</button>
+          </div>
         )}
         {step === 0 && (
           <button onClick={() => s.replace(demoData())} className="mt-4 w-full text-center text-sm font-semibold text-white/85 underline underline-offset-4">
