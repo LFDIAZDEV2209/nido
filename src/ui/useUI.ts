@@ -14,6 +14,7 @@ export type SheetState =
   | { k: 'guide' }
   | { k: 'login' }
   | { k: 'who' }
+  | { k: 'billpay'; bill: Bill }
   | { k: 'debt'; debt?: Debt }
   | { k: 'debtpay'; debt: Debt; period?: string }
   | { k: 'modo' }

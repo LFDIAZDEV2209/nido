@@ -97,10 +97,17 @@ export interface Bill {
   id: string
   name: string
   amount: number
+  /** día de pago; 0 = sin día fijo, cualquier día del mes */
   dueDay: number
   categoryId: string
   scope: Scope
   payer: MemberId
+  /** el valor es un estimado (dólares, consumo): se confirma al pagar */
+  variable?: boolean
+  /** cada cuántos meses toca (1 = todos los meses) y desde cuál */
+  every?: number
+  startMonth?: string
+  note?: string
 }
 
 export interface Contribution {

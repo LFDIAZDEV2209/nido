@@ -35,7 +35,9 @@ export function OccRow({ o }: { o: Occ }) {
   const paid = o.state === 'pagado'
   const justPaid = paid && recent[occKey(o)]
   const act = () => {
-    if (o.kind === 'bill') (s.payBill(o.refId), markRecent(occKey(o)))
+    const bill = o.kind === 'bill' ? s.bills.find((x) => x.id === o.refId) : undefined
+    if (bill && o.confirm) open({ k: 'billpay', bill })
+    else if (o.kind === 'bill') (s.payBill(o.refId), markRecent(occKey(o)))
     else if (debt && o.amount != null && o.state !== 'omitido') (s.payDebt(debt.id, o.period, { amount: o.amount, date: today() }), markRecent(occKey(o)))
     else if (debt) open({ k: 'debtpay', debt, period: o.period })
   }
@@ -62,7 +64,7 @@ export function OccRow({ o }: { o: Occ }) {
           </button>
         )}
       </div>
-      <span className={`num text-sm font-bold ${o.amount == null ? 'text-mute' : ''}`}>{o.amount == null ? 'Por definir' : fmt(o.amount, true)}</span>
+      <span className={`num text-sm font-bold ${o.amount == null ? 'text-mute' : ''}`}>{o.amount == null ? 'Por definir' : `${o.confirm && o.state !== 'pagado' ? '≈ ' : ''}${fmt(o.amount, true)}`}</span>
       {paid ? (
         <span className="grid size-9 shrink-0 place-items-center rounded-full bg-good text-white" aria-label="Pagado">
           <Check size={18} strokeWidth={3} />

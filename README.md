@@ -37,6 +37,13 @@ Escenarios para ver cada estado sin tocar tus datos: `?scenario=demo | empty | a
 - Solo las deudas marcadas como "se descuenta sola" se registran automáticamente al llegar su fecha.
 - Pruebas: `npm test` (reglas) y el flujo en navegador descrito en la conversación de desarrollo.
 
+## Asistentes (Telegram y Claude)
+
+- `bot/core.ts`: convierte mensajes como «25 mil d1» o «pagué lumni» en movimientos. Sin modelo de IA: reglas y botones.
+- `bot/index.ts`: una función Lambda con URL pública que atiende el webhook de Telegram (`/tg`) y un conector MCP para Claude (`/mcp/<llave>`).
+- Cada persona se conecta desde la app (Hogar → «Anotar sin abrir Nido»). El token del bot vive en SSM Parameter Store (`/nido/telegram-token`), nunca en el código.
+- Empaquetar: `npx esbuild bot/index.ts --bundle --platform=node --target=node22 --format=esm --outfile=bot/dist/index.mjs --external:@aws-sdk/* --minify`
+
 ## Estado
 
 - Hecho: app completa, instalable, offline, login de los dos, sincronización entre dispositivos, copia/restauración en JSON, aviso diario de fijos por vencer al abrir la app.

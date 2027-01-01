@@ -181,3 +181,20 @@ describe('cuota pagada antes de usar Nido', () => {
     expect(debtCurrent(d, d.debts[0], '2027-02-03')!.period).toBe('2027-02')
   })
 })
+
+describe('fijos especiales', () => {
+  const base = { id: 'b1', name: 'Fijo', amount: 100, categoryId: 'servicios', scope: 'a' as const, payer: 'a' as const }
+  it('cada dos meses: solo aparece en los meses que tocan, desde el primero indicado', () => {
+    const d = data([], { bills: [{ ...base, dueDay: 0, every: 2, startMonth: '2027-03' }] })
+    const has = (mk: string) => occurrences(d, mk, mk + '-10').length
+    expect(['2027-01', '2027-02', '2027-03', '2027-04', '2027-05'].map(has)).toEqual([0, 0, 1, 0, 1])
+  })
+  it('sin día fijo: pendiente del mes, nunca vencido', () => {
+    const d = data([], { bills: [{ ...base, dueDay: 0 }] })
+    expect(occurrences(d, '2027-01', '2027-01-31')[0]).toMatchObject({ state: 'programado', flexible: true })
+  })
+  it('valor estimado: se marca para confirmar al pagar', () => {
+    const d = data([], { bills: [{ ...base, dueDay: 10, variable: true }] })
+    expect(occurrences(d, '2027-01', '2027-01-08')[0]).toMatchObject({ amount: 100, confirm: true, state: 'pronto' })
+  })
+})

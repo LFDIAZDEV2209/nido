@@ -194,6 +194,9 @@ function BillForm({ bill }: { bill?: import('../types').Bill }) {
   const [name, setName] = useState(bill?.name ?? '')
   const [amount, setAmount] = useState(bill?.amount ?? 0)
   const [dueDay, setDueDay] = useState(bill?.dueDay ?? 1)
+  const [variable, setVariable] = useState(bill?.variable ?? false)
+  const [every, setEvery] = useState<'1' | '2'>(bill?.every === 2 ? '2' : '1')
+  const [start, setStart] = useState(bill?.startMonth ?? thisMonth())
   const [categoryId, setCategoryId] = useState(bill?.categoryId ?? s.categories[0]?.id ?? '')
   const [scope, setScope] = useState<Scope>(bill?.scope ?? 'shared')
   const [payer, setPayer] = useState<MemberId>(bill?.payer ?? s.settings.me)
@@ -207,9 +210,19 @@ function BillForm({ bill }: { bill?: import('../types').Bill }) {
           <MoneyInput value={amount} onChange={setAmount} />
         </Field>
         <Field label="Día de pago">
-          <input className="field num" type="number" min={1} max={31} value={dueDay} onChange={(e) => setDueDay(Math.min(31, Math.max(1, Number(e.target.value) || 1)))} />
+          <input aria-label="Día de pago" className="field num" type="number" min={1} max={31} placeholder="—" value={dueDay || ''} onChange={(e) => setDueDay(Math.min(31, Math.max(0, Number(e.target.value) || 0)))} />
         </Field>
       </div>
+      {!dueDay && <p className="-mt-2 mb-4 text-xs text-mute">Sin día: aparece como pendiente del mes y nunca como vencido.</p>}
+      <Toggle checked={variable} onChange={setVariable}>El valor cambia (dólares, consumo): Nido muestra el estimado y pide el valor real al pagar</Toggle>
+      <Field label="¿Cada cuánto?">
+        <Chips value={every} onChange={setEvery} options={[{ value: '1', label: 'Todos los meses' }, { value: '2', label: 'Un mes sí y uno no' }]} />
+      </Field>
+      {every === '2' && (
+        <Field label="¿Qué mes te toca primero?">
+          <Chips value={start} onChange={setStart} options={[0, 1, 2].map((i) => ({ value: addMonths(thisMonth(), i), label: monthLabel(addMonths(thisMonth(), i), true) }))} />
+        </Field>
+      )}
       <Field label="Categoría">
         <select className="field" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
           {s.categories.map((c) => (
@@ -223,7 +236,25 @@ function BillForm({ bill }: { bill?: import('../types').Bill }) {
       <Field label="¿Quién lo paga?">
         <WhoPicker value={payer} onChange={setPayer} />
       </Field>
-      <SaveRow disabled={!name.trim() || amount <= 0} onSave={() => (s.saveBill({ id: bill?.id, name: name.trim(), amount, dueDay, categoryId, scope, payer }), close())} onDelete={bill ? () => (s.deleteBill(bill.id), close()) : undefined} />
+      <SaveRow disabled={!name.trim() || amount <= 0} onSave={() => (s.saveBill({ id: bill?.id, name: name.trim(), amount, dueDay, categoryId, scope, payer, variable, every: every === '2' ? 2 : undefined, startMonth: every === '2' ? start : undefined }), close())} onDelete={bill ? () => (s.deleteBill(bill.id), close()) : undefined} />
+    </>
+  )
+}
+
+function BillPayForm({ bill }: { bill: import('../types').Bill }) {
+  const s = useStore()
+  const close = useUI((u) => u.close)
+  const [amount, setAmount] = useState(bill.amount)
+  const [date, setDate] = useState(today())
+  return (
+    <>
+      <p className="mb-1 font-bold">{bill.name}</p>
+      <p className="text-sm text-mute">El valor guardado es un estimado. Escribe lo que de verdad te cobraron.</p>
+      <MoneyInput big autoFocus value={amount} onChange={setAmount} />
+      <Field label="Fecha del pago">
+        <input type="date" aria-label="Fecha del pago" className="field" value={date} max={today()} onChange={(e) => e.target.value && setDate(e.target.value)} />
+      </Field>
+      <SaveRow disabled={amount <= 0} onSave={() => (s.saveTx({ type: 'expense', amount, date, paidBy: bill.payer, scope: bill.scope, categoryId: bill.categoryId, billId: bill.id, note: bill.name }), close())} />
     </>
   )
 }
@@ -754,7 +785,7 @@ export function Sheets() {
       : s.k === 'member' ? 'Perfil'
       : s.k === 'modo' ? 'Plan del hogar'
       : s.k === 'debt' ? (s.debt ? 'Deuda' : 'Nueva deuda')
-      : s.k === 'debtpay' ? 'Registrar pago'
+      : s.k === 'debtpay' || s.k === 'billpay' ? 'Registrar pago'
       : s.k === 'login' ? 'Entrar a Nido'
       : s.k === 'who' ? '¿Quién usa este dispositivo?'
       : 'Cómo usar Nido'
@@ -771,6 +802,7 @@ export function Sheets() {
       {s?.k === 'guide' && <Guide />}
       {s?.k === 'debt' && <DebtForm debt={s.debt} />}
       {s?.k === 'debtpay' && <DebtPayForm key={s.debt.id + (s.period ?? '')} debt={s.debt} period={s.period} />}
+      {s?.k === 'billpay' && <BillPayForm key={s.bill.id} bill={s.bill} />}
       {s?.k === 'login' && <LoginForm />}
       {s?.k === 'who' && <WhoForm />}
     </Sheet>

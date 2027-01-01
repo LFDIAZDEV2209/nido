@@ -12,6 +12,7 @@ import { icon } from '../ui/icons'
 import { useUI } from '../ui/useUI'
 import { PageHeader } from './PageHeader'
 import { disconnect, syncNow, useCloud } from '../cloud/sync'
+import { Assistants } from './Assistants'
 
 const STATUS: { value: WorkStatus; label: string; icon: string }[] = [
   { value: 'working', label: 'Empleo', icon: 'Briefcase' },
@@ -84,6 +85,8 @@ export function Hogar() {
             <Btn iconName="LogIn" onClick={() => open({ k: 'login' })}>Entrar</Btn>
           )}
         </section>
+
+        <Assistants />
 
         {/* ───── Personas ───── */}
         <div className="grid gap-3 sm:grid-cols-2">

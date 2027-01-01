@@ -49,3 +49,12 @@ export async function putMany(items: Record<string, string | null>) {
     if (left.length) await new Promise((ok) => setTimeout(ok, 200 * (tries + 1)))
   }
 }
+
+// Registros de los asistentes (Telegram, Claude): atributo aparte, fuera de la sincronización.
+export async function getX<T>(sk: string): Promise<T | null> {
+  const r = await ddb('GetItem', { Key: key(sk), ConsistentRead: true })
+  return r.Item?.x?.S ? (JSON.parse(r.Item.x.S) as T) : null
+}
+export async function putX(sk: string, obj: unknown, ttlSeconds?: number) {
+  await ddb('PutItem', { Item: { ...key(sk), x: { S: JSON.stringify(obj) }, ...(ttlSeconds ? { ttl: { N: String(Math.floor(Date.now() / 1000) + ttlSeconds) } } : {}) } })
+}

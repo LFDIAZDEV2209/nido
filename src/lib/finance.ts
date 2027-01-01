@@ -1,6 +1,6 @@
 import type { Bill, Category, Data, Goal, Member, MemberId, Mode, Priority, Tx, View } from '../types'
 import { addMonths, monthKey, parseIso, today } from './format'
-import { occurrences } from './schedule'
+import { billDue, occurrences } from './schedule'
 
 export const other = (m: MemberId): MemberId => (m === 'a' ? 'b' : 'a')
 
@@ -128,9 +128,10 @@ export function billStatuses(d: Data, mk: string): BillStatus[] {
   const now = parseIso(today())
   const isCurrent = mk === today().slice(0, 7)
   return d.bills
+    .filter((bill) => billDue(bill, mk) || txs.some((t) => t.billId === bill.id))
     .map((bill) => {
       const paid = txs.some((t) => t.billId === bill.id)
-      const days = bill.dueDay - now.getDate()
+      const days = bill.dueDay ? bill.dueDay - now.getDate() : 99
       const state: BillState = paid ? 'paid' : !isCurrent ? 'later' : days < 0 ? 'late' : days <= 5 ? 'soon' : 'later'
       return { bill, state, days }
     })

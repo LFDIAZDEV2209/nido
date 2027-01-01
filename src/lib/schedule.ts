@@ -1,4 +1,4 @@
-import type { Category, Data, Debt, MemberId, Scope, Tx } from '../types'
+import type { Bill, Category, Data, Debt, MemberId, Scope, Tx } from '../types'
 import { addMonths, monthKey, parseIso } from './format'
 
 /**
@@ -27,6 +27,8 @@ export interface Occ {
   flexible?: boolean
   /** pagada antes de usar Nido: sin movimiento */
   before?: boolean
+  /** el valor es un estimado: al pagar se pregunta el real */
+  confirm?: boolean
   categoryId: string
   scope: Scope
   payer: MemberId
@@ -45,7 +47,7 @@ const daysBetween = (from: string, to: string) => Math.round((parseIso(to).getTi
 const stateOf = (paid: boolean, skipped: boolean, days: number, open = false): OccState => (paid ? 'pagado' : skipped ? 'omitido' : days < 0 ? 'vencido' : days <= 5 || open ? 'pronto' : 'programado')
 
 /** Valor de una cuota: el que ustedes escribieron para ese mes; si no, la cuota fija; si es variable, ninguno. */
-const monthsBetween = (from: string, to: string) => (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(to.slice(5, 7)) - Number(from.slice(5, 7))
+export const monthsBetween = (from: string, to: string) => (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(to.slice(5, 7)) - Number(from.slice(5, 7))
 export const debtAmount = (debt: Debt, period: string): number | null =>
   debt.amounts?.[period] ?? (debt.alternate ? debt.alternate[Math.abs(monthsBetween(debt.startMonth, period)) % 2] : debt.variable ? null : debt.payment)
 
@@ -89,6 +91,9 @@ function debtOcc(d: Data, debt: Debt, period: string, todayIso: string): Occ {
   }
 }
 
+/** ¿Este fijo toca en ese mes? (los hay cada dos meses, o que empiezan más adelante) */
+export const billDue = (b: Bill, mk: string) => (!b.startMonth || mk >= b.startMonth) && (!b.every || b.every < 2 || !b.startMonth || monthsBetween(b.startMonth, mk) % b.every === 0)
+
 /** Todas las cuotas de una deuda hasta el mes indicado. */
 export const debtOccs = (d: Data, debt: Debt, until: string, todayIso: string) => debtPeriods(debt, until).map((p) => debtOcc(d, debt, p, todayIso))
 
@@ -103,9 +108,11 @@ export function occurrences(d: Data, mk: string, todayIso: string): Occ[] {
   const out: Occ[] = []
   for (const b of d.bills) {
     const tx = d.txs.find((t) => t.billId === b.id && monthKey(t.date) === mk)
-    const due = dueDate(mk, b.dueDay)
+    if (!tx && !billDue(b, mk)) continue
+    const free = !b.dueDay // sin día fijo: pendiente del mes, nunca vencido
+    const due = dueDate(mk, free ? 31 : b.dueDay)
     const days = daysBetween(todayIso, due)
-    out.push({ kind: 'bill', refId: b.id, period: mk, name: b.name, amount: tx ? tx.amount : b.amount, due, days, state: stateOf(!!tx, false, days), tx, auto: false, categoryId: b.categoryId, scope: b.scope, payer: b.payer })
+    out.push({ kind: 'bill', refId: b.id, period: mk, name: b.name, amount: tx ? tx.amount : b.amount, due, days, state: free && !tx ? 'programado' : stateOf(!!tx, false, days), tx, auto: false, flexible: free, confirm: !!b.variable, categoryId: b.categoryId, scope: b.scope, payer: b.payer })
   }
   const isNow = mk === monthKey(todayIso)
   for (const debt of d.debts ?? []) {

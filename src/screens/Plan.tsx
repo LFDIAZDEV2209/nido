@@ -137,22 +137,23 @@ export function Plan() {
                       <button className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => open({ k: 'bill', bill })}>
                         <div className="grid w-11 shrink-0 place-items-center rounded-2xl bg-card2 py-1.5">
                           <span className="text-[10px] font-bold text-mute uppercase">Día</span>
-                          <span className="num text-lg leading-none font-bold">{bill.dueDay}</span>
+                          <span className="num text-lg leading-none font-bold">{bill.dueDay || '—'}</span>
                         </div>
                         <IconBadge name={c?.icon ?? 'Receipt'} color={c?.color ?? '#7c7a92'} size={38} />
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-bold">{bill.name}</p>
                           <p className="text-xs font-semibold" style={{ color: state === 'late' ? 'var(--bad)' : state === 'soon' ? 'var(--warn)' : state === 'paid' ? 'var(--good)' : 'var(--mute)' }}>
-                            {state === 'paid' ? 'Pagado' : state === 'late' ? `Venció hace ${-days} d` : days === 0 ? 'Vence hoy' : `En ${days} d`} · {payer.emoji} {payer.name}
+                            {state === 'paid' ? 'Pagado' : !bill.dueDay ? 'Este mes, sin día fijo' : state === 'late' ? `Venció hace ${-days} d` : days === 0 ? 'Vence hoy' : `En ${days} d`} · {payer.emoji} {payer.name}
+                            {bill.every && bill.every > 1 ? ` · cada ${bill.every} meses` : ''}
                           </p>
                         </div>
-                        <span className="num text-sm font-bold">{fmt(bill.amount, true)}</span>
+                        <span className="num text-sm font-bold">{bill.variable && state !== 'paid' ? '≈ ' : ''}{fmt(bill.amount, true)}</span>
                       </button>
                       <motion.button
                         whileTap={{ scale: 0.8 }}
                         disabled={state === 'paid'}
                         aria-label={state === 'paid' ? 'Pagado' : `Marcar ${bill.name} como pagado`}
-                        onClick={() => s.payBill(bill.id)}
+                        onClick={() => (bill.variable ? open({ k: 'billpay', bill }) : s.payBill(bill.id))}
                         className={`grid size-10 shrink-0 place-items-center rounded-full ${state === 'paid' ? 'bg-good text-white' : 'border-2 border-line text-mute'}`}
                       >
                         <Check size={18} strokeWidth={3} />
