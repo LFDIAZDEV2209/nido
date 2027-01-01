@@ -7,6 +7,10 @@ import { addMonths, dayLabel, monthKey, monthLabel, thisMonth } from '../lib/for
 import { Btn, Chips, Empty, IconBadge, useMoney } from '../ui/kit'
 import { useUI } from '../ui/useUI'
 import { PageHeader } from './PageHeader'
+import { pickData } from '../store'
+import { occurrences } from '../lib/schedule'
+import { today } from '../lib/format'
+import { OccRow, occKey } from './OccRow'
 
 type F = 'todo' | 'shared' | 'a' | 'b' | 'income'
 
@@ -26,6 +30,9 @@ export function Movs() {
     return hay.includes(q.toLowerCase())
   })
   const days = [...new Set(list.map((t) => t.date))]
+  const recent = useUI((u) => u.recent)
+  const planned = f === 'todo' && !q ? occurrences(pickData(s), mk, today()).filter((o) => o.state !== 'pagado' || recent[occKey(o)]).sort((x, y) => (x.due < y.due ? -1 : 1)) : []
+  const plannedTotal = planned.filter((o) => o.state !== 'pagado').reduce((x, o) => x + (o.amount ?? 0), 0)
   const total = list.filter((t) => t.type === 'expense').reduce((x, t) => x + t.amount, 0)
 
   return (
@@ -59,6 +66,20 @@ export function Movs() {
           </div>
         </div>
 
+        {planned.length > 0 && (
+          <section className="mb-5">
+            <p className="mb-2 flex items-center justify-between px-1 text-xs font-bold tracking-wide text-mute uppercase">
+              <span>Programado · aún no pagado</span>
+              <span className="num">{fmt(plannedTotal, true)}</span>
+            </p>
+            <ul className="space-y-3 rounded-3xl border-2 border-dashed border-line p-3.5">
+              {planned.map((o) => <OccRow key={o.kind + o.refId + o.period} o={o} />)}
+            </ul>
+            <p className="mt-2 px-1 text-[11px] text-mute">No cuenta como gasto hasta que se registre el pago.</p>
+          </section>
+        )}
+        {list.length > 0 && planned.length > 0 && <p className="mb-2 px-1 text-xs font-bold tracking-wide text-mute uppercase">Pagado y registrado</p>}
+
         {list.length === 0 ? (
           <div className="card">
             <Empty iconName="Receipt" title={q || f !== 'todo' ? 'Nada por aquí' : 'Mes en blanco'} hint={q || f !== 'todo' ? 'Prueba otro filtro' : 'Anota el primer movimiento'} action={<Btn iconName="Plus" onClick={() => open({ k: 'tx' })}>Nuevo</Btn>} />
@@ -87,6 +108,7 @@ export function Movs() {
                               <p className="flex items-center gap-1 text-xs text-mute">
                                 {who.emoji} {who.name}
                                 {t.type === 'expense' && (t.scope === 'shared' ? <><span>·</span><Users size={12} /> Compartido</> : <><span>·</span> Personal</>)}
+                                {t.auto && <><span>·</span> Automático</>}
                               </p>
                             </div>
                             <span className={`num text-sm font-bold ${t.type === 'income' ? 'text-good' : ''}`}>

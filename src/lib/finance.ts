@@ -1,5 +1,6 @@
 import type { Bill, Category, Data, Goal, Member, MemberId, Mode, Priority, Tx, View } from '../types'
 import { addMonths, monthKey, parseIso, today } from './format'
+import { occurrences } from './schedule'
 
 export const other = (m: MemberId): MemberId => (m === 'a' ? 'b' : 'a')
 
@@ -168,14 +169,14 @@ export interface Alert {
   icon: string
   tone: 'bad' | 'warn' | 'good' | 'info'
   text: string
-  go: 'plan' | 'fijos' | 'hogar' | 'metas'
+  go: 'plan' | 'fijos' | 'hogar' | 'metas' | 'deudas'
 }
 export function alerts(d: Data, mk: string, fmt: (n: number) => string): Alert[] {
   const out: Alert[] = []
-  for (const s of billStatuses(d, mk)) {
-    if (s.state === 'late') out.push({ id: s.bill.id, icon: 'Siren', tone: 'bad', text: `${s.bill.name} venció`, go: 'fijos' })
-    else if (s.state === 'soon')
-      out.push({ id: s.bill.id, icon: 'CalendarClock', tone: 'warn', text: `${s.bill.name} ${s.days === 0 ? 'vence hoy' : `en ${s.days} d`}`, go: 'fijos' })
+  for (const o of occurrences(d, mk, today())) {
+    const go = o.kind === 'debt' ? 'deudas' : 'fijos'
+    if (o.state === 'vencido') out.push({ id: o.refId + o.period, icon: 'Siren', tone: 'bad', text: `${o.name} venció`, go })
+    else if (o.state === 'pronto') out.push({ id: o.refId + o.period, icon: 'CalendarClock', tone: 'warn', text: `${o.name} ${o.days === 0 ? 'vence hoy' : `en ${o.days} d`}`, go })
   }
   const sm = summary(d, mk)
   for (const r of sm.byCat) {

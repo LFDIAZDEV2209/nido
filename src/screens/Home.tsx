@@ -1,9 +1,9 @@
 import { motion } from 'motion/react'
-import { ArrowDownLeft, ArrowUpRight, Check, ChevronRight, PiggyBank } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, ChevronRight, PiggyBank } from 'lucide-react'
 import { useState } from 'react'
 import { pickData, useStore } from '../store'
 import type { View } from '../types'
-import { MODE_INFO, PRIORITY_INFO, alerts, balance, billStatuses, getMode, goalSaved, other, runway, summary, trend } from '../lib/finance'
+import { MODE_INFO, PRIORITY_INFO, alerts, balance, getMode, goalSaved, other, runway, summary, trend } from '../lib/finance'
 import { monthLabel, thisMonth } from '../lib/format'
 import { Amount, Avatar, Bar, Btn, Empty, IconBadge, Ring, Rise, SectionTitle, Segmented, useMoney } from '../ui/kit'
 import { Coin, HeroBg, TiltCard } from '../ui/Hero3D'
@@ -11,6 +11,10 @@ import { icon } from '../ui/icons'
 import { useUI } from '../ui/useUI'
 import type { Priority } from '../types'
 import { useCloud } from '../cloud/sync'
+import { isPending, occurrences } from '../lib/schedule'
+import { today } from '../lib/format'
+import { OccRow, occKey, occPortion } from './OccRow'
+import { shareA } from '../lib/finance'
 
 const TONE = { bad: 'var(--bad)', warn: 'var(--warn)', good: 'var(--good)', info: 'var(--accent)' }
 const PCOLOR: Record<Priority, string> = { esencial: 'var(--s1)', flexible: 'var(--s2)', gusto: 'var(--s3)' }
@@ -26,7 +30,13 @@ export function Home() {
   const sm = summary(d, mk, view)
   const cloudEmail = useCloud((c) => c.email)
   const al = [...(cloudEmail ? [] : [{ id: 'cloud', icon: 'CloudOff', tone: 'info' as const, text: 'Sin sincronizar', go: 'hogar' as const }]), ...alerts(d, mk, (n) => fmt(n, true))]
-  const bills = billStatuses(d, mk).filter((b) => b.state !== 'paid').slice(0, 3)
+  const recent = useUI((u) => u.recent)
+  const occAll = occurrences(d, mk, today())
+  const pendingAll = occAll.filter(isPending)
+  // lo recién pagado se queda en su sitio unos segundos: la lista no salta bajo el dedo
+  const bills = occAll.filter((o) => isPending(o) || recent[occKey(o)]).sort((x, y) => (x.due < y.due ? -1 : 1)).slice(0, 4)
+  const toPay = pendingAll.reduce((x, o) => x + occPortion(o, view, shareA(d)), 0)
+  const undefinedCount = pendingAll.filter((o) => o.amount == null).length
   const bal = balance(d)
   const debtor = bal >= 0 ? 'b' : 'a'
   const rw = runway(d)
@@ -81,7 +91,20 @@ export function Home() {
             </TiltCard>
           </div>
 
-          <div className="mt-6">
+          {(toPay > 0 || undefinedCount > 0) && (
+            <div className="mt-4 grid grid-cols-2 gap-2 text-sm">
+              <div className="rounded-2xl bg-white/15 px-3.5 py-2.5">
+                <p className="text-xs text-white/80">Programado por pagar</p>
+                <p className="num font-bold">{fmt(toPay, true)}{undefinedCount ? <span className="ml-1 text-xs font-semibold text-white/80">+{undefinedCount} sin valor</span> : null}</p>
+              </div>
+              <div className="rounded-2xl bg-white/15 px-3.5 py-2.5">
+                <p className="text-xs text-white/80">Quedaría libre</p>
+                <p className="num font-bold">{fmt(sm.free - toPay, true)}</p>
+              </div>
+            </div>
+          )}
+
+          <div className="mt-4">
             <Segmented
               light
               id="view"
@@ -185,31 +208,14 @@ export function Home() {
         {/* ───── Fijos ───── */}
         <Rise i={3}>
           <section className="card h-full p-5">
-            <SectionTitle iconName="CalendarClock" action={<button className="text-sm font-bold text-accent" onClick={() => go('plan', 'fijos')}>Ver</button>}>
+            <SectionTitle iconName="CalendarClock" action={<button className="text-sm font-bold text-accent" onClick={() => go('plan', bills[0]?.kind === 'debt' ? 'deudas' : 'fijos')}>Ver</button>}>
               Próximos pagos
             </SectionTitle>
             {bills.length === 0 ? (
-              <Empty iconName={s.bills.length ? 'PartyPopper' : 'CalendarClock'} title={s.bills.length ? 'Todo pagado' : 'Sin gastos fijos'} action={!s.bills.length && <Btn kind="soft" iconName="Plus" onClick={() => open({ k: 'bill' })}>Agregar</Btn>} />
+              <Empty iconName={s.bills.length + s.debts.length ? 'PartyPopper' : 'CalendarClock'} title={s.bills.length + s.debts.length ? 'Todo pagado' : 'Sin pagos programados'} action={!(s.bills.length + s.debts.length) && <Btn kind="soft" iconName="Plus" onClick={() => open({ k: 'bill' })}>Agregar</Btn>} />
             ) : (
               <ul className="space-y-3">
-                {bills.map(({ bill, state, days }) => {
-                  const c = s.categories.find((x) => x.id === bill.categoryId)
-                  return (
-                    <li key={bill.id} className="flex items-center gap-3">
-                      <IconBadge name={c?.icon ?? 'Receipt'} color={c?.color ?? '#7c7a92'} />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-bold">{bill.name}</p>
-                        <p className="text-xs font-semibold" style={{ color: state === 'late' ? 'var(--bad)' : state === 'soon' ? 'var(--warn)' : 'var(--mute)' }}>
-                          {state === 'late' ? `Venció hace ${-days} d` : days === 0 ? 'Vence hoy' : `Día ${bill.dueDay} · en ${days} d`}
-                        </p>
-                      </div>
-                      <span className="num text-sm font-bold">{fmt(bill.amount, true)}</span>
-                      <motion.button whileTap={{ scale: 0.85 }} aria-label={`Marcar ${bill.name} como pagado`} onClick={() => s.payBill(bill.id)} className="grid size-9 place-items-center rounded-full bg-card2 text-accent">
-                        <Check size={18} strokeWidth={3} />
-                      </motion.button>
-                    </li>
-                  )
-                })}
+                {bills.map((o) => <OccRow key={o.kind + o.refId + o.period} o={o} />)}
               </ul>
             )}
           </section>

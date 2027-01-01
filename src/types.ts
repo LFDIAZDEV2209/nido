@@ -38,7 +38,53 @@ export interface Tx {
   shareA: number
   note?: string
   billId?: string
+  /** pago de una deuda: a qué deuda y a qué cuota (AAAA-MM) corresponde */
+  debtId?: string
+  period?: string
+  /** lo registró Nido solo en la fecha programada (débito automático o libranza) */
+  auto?: boolean
   createdAt: number
+}
+
+export type DebtKind = 'tarjeta' | 'credito' | 'libranza' | 'educativo' | 'persona' | 'otro'
+
+export interface Debt {
+  id: string
+  name: string
+  kind: DebtKind
+  /** de quién es la deuda */
+  owner: Scope
+  payer: MemberId
+  /** saldo que ustedes escribieron por última vez, y cuándo */
+  balance: number
+  balanceAt: string
+  initialBalance: number
+  /** cuota mensual; si `variable`, el valor se pide en cada pago */
+  payment: number
+  variable?: boolean
+  /** valores que ya conocen para meses concretos (AAAA-MM → valor); mandan sobre la cuota */
+  amounts?: Record<string, number>
+  /** dos valores que se turnan mes a mes desde `startMonth`, sin fecha final */
+  alternate?: [number, number]
+  /** cuota mensual sin fecha estricta: nunca aparece como vencida */
+  flexible?: boolean
+  note?: string
+  /** sin cuota ni fecha por ahora: solo saldo y abonos cuando ocurran */
+  noSchedule?: boolean
+  /** último día para pagar; con `payFrom` forma una ventana (del payFrom al dueDay) */
+  dueDay: number
+  payFrom?: number
+  /** cuotas que faltaban al registrarla (opcional) */
+  installments?: number
+  /** tasa efectiva anual en %, solo informativa (opcional) */
+  rate?: number
+  /** primera cuota que Nido programa (AAAA-MM) */
+  startMonth: string
+  /** se descuenta sola: Nido registra el pago en la fecha */
+  auto?: boolean
+  /** cuotas automáticas que ustedes borraron: no se vuelven a registrar solas */
+  skipped?: string[]
+  closed?: boolean
 }
 
 export interface Bill {
@@ -87,5 +133,6 @@ export interface Data {
   txs: Tx[]
   bills: Bill[]
   goals: Goal[]
+  debts: Debt[]
   settings: Settings
 }

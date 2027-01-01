@@ -8,6 +8,10 @@ import { Amount, Bar, Btn, Empty, IconBadge, Ring, Rise, Segmented, useMoney } f
 import { icon } from '../ui/icons'
 import { useUI, type PlanTab } from '../ui/useUI'
 import { PageHeader } from './PageHeader'
+import { debtCurrent, debtDone, debtPaidCount, occurrences } from '../lib/schedule'
+import { dayLabel, today } from '../lib/format'
+import { DEBT_KINDS } from './Sheets'
+import { occLabel } from './OccRow'
 
 export function Plan() {
   const s = useStore()
@@ -22,7 +26,10 @@ export function Plan() {
   const billsPaid = bills.filter((b) => b.state === 'paid').reduce((x, b) => x + b.bill.amount, 0)
   const rw = runway(d)
   const savedTotal = s.goals.reduce((x, g) => x + goalSaved(g), 0)
-  const add = () => open(planTab === 'presupuesto' ? { k: 'cat' } : planTab === 'fijos' ? { k: 'bill' } : { k: 'goal' })
+  const activeDebts = s.debts.filter((x) => !debtDone(d, x))
+  const debtTotal = activeDebts.reduce((x, y) => x + y.balance, 0)
+  const debtOccs = occurrences(d, mk, today()).filter((o) => o.kind === 'debt' && o.period === mk)
+  const add = () => open(planTab === 'presupuesto' ? { k: 'cat' } : planTab === 'fijos' ? { k: 'bill' } : planTab === 'deudas' ? { k: 'debt' } : { k: 'goal' })
 
   return (
     <div>
@@ -44,6 +51,7 @@ export function Plan() {
             options={[
               { value: 'presupuesto', label: 'Presupuesto' },
               { value: 'fijos', label: 'Fijos' },
+              { value: 'deudas', label: 'Deudas' },
               { value: 'metas', label: 'Metas' },
             ]}
           />
@@ -59,6 +67,12 @@ export function Plan() {
             <>
               <div><p className="text-xs text-white/80">Pagado este mes</p><Amount value={billsPaid} className="text-3xl font-bold" /></div>
               <p className="text-sm text-white/85">de {fmt(billsTotal, true)}</p>
+            </>
+          )}
+          {planTab === 'deudas' && (
+            <>
+              <div><p className="text-xs text-white/80">Deben en total</p><Amount value={debtTotal} className="text-3xl font-bold" /></div>
+              <p className="text-sm text-white/85">Cuotas del mes: {debtOccs.filter((o) => o.state === 'pagado').length} de {debtOccs.length}</p>
             </>
           )}
           {planTab === 'metas' && (
@@ -141,6 +155,76 @@ export function Plan() {
                       >
                         <Check size={18} strokeWidth={3} />
                       </motion.button>
+                    </li>
+                  </Rise>
+                )
+              })}
+            </ul>
+          ))}
+
+        {planTab === 'deudas' &&
+          (s.debts.length === 0 ? (
+            <div className="card"><Empty iconName="Landmark" title="Sin deudas registradas" hint="Tarjetas, créditos, libranzas, préstamos…" action={<Btn iconName="Plus" onClick={add}>Agregar deuda</Btn>} /></div>
+          ) : (
+            <ul className="space-y-3">
+              {s.debts.map((debt, i) => {
+                const done = debtDone(d, debt)
+                const o = debtCurrent(d, debt, today())
+                const paidN = debtPaidCount(d, debt.id)
+                const owner = debt.owner === 'shared' ? 'Compartida' : `${s.members[debt.owner].emoji} ${s.members[debt.owner].name}`
+                const color = o?.state === 'vencido' ? 'var(--bad)' : o?.state === 'pronto' ? 'var(--warn)' : o?.state === 'pagado' ? 'var(--good)' : 'var(--mute)'
+                return (
+                  <Rise key={debt.id} i={i}>
+                    <li className={`card p-4 ${done ? 'opacity-60' : ''}`}>
+                      <button className="flex w-full items-center gap-3 text-left" onClick={() => open({ k: 'debt', debt })}>
+                        <IconBadge name={DEBT_KINDS[debt.kind].icon} color="#7c7a92" />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-display font-bold">{debt.name}</p>
+                          <p className="truncate text-xs text-mute">{owner} · paga {s.members[debt.payer].name}{debt.rate ? ` · ${debt.rate} % E.A.` : ''}</p>
+                          {debt.note && <p className="truncate text-xs text-mute italic">{debt.note}</p>}
+                        </div>
+                        <div className="text-right">
+                          <p className="num font-bold">{fmt(debt.balance, true)}</p>
+                          <p className="text-[11px] text-mute">{dayLabel(debt.balanceAt) === 'Hoy' ? 'saldo de hoy' : `saldo al ${dayLabel(debt.balanceAt).toLowerCase()}`}</p>
+                        </div>
+                      </button>
+                      {debt.installments ? (
+                        <div className="mt-3">
+                          <Bar value={paidN} max={debt.installments} color="var(--s1)" height={6} />
+                          <p className="mt-1 text-[11px] font-semibold text-mute">{paidN} de {debt.installments} cuotas registradas</p>
+                        </div>
+                      ) : (
+                        debt.initialBalance > debt.balance && (
+                          <div className="mt-3">
+                            <Bar value={debt.initialBalance - debt.balance} max={debt.initialBalance} color="var(--s1)" height={6} />
+                            <p className="mt-1 text-[11px] font-semibold text-mute">Han bajado {fmt(debt.initialBalance - debt.balance, true)} de {fmt(debt.initialBalance, true)}</p>
+                          </div>
+                        )
+                      )}
+                      <div className="mt-3 flex items-center gap-2 border-t border-line pt-3">
+                        {done ? (
+                          <p className="flex-1 text-sm font-bold text-good">Deuda terminada</p>
+                        ) : o ? (
+                          <>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-bold" style={{ color }}>{occLabel(o)}{debt.auto && o.state !== 'pagado' && o.state !== 'omitido' ? ' · se registra solo' : ''}</p>
+                              <p className="num text-sm font-bold">{o.amount == null ? 'Cuota por definir' : `Cuota ${fmt(o.amount, true)}`}</p>
+                            </div>
+                            {o.state === 'pagado' ? (
+                              <span className="grid size-10 place-items-center rounded-full bg-good text-white"><Check size={18} strokeWidth={3} /></span>
+                            ) : (
+                              <Btn kind="soft" iconName="Check" className="!py-2" onClick={() => open({ k: 'debtpay', debt, period: o.period })}>Registrar pago</Btn>
+                            )}
+                          </>
+                        ) : debt.noSchedule ? (
+                          <>
+                            <p className="flex-1 text-xs font-semibold text-mute">Sin cuota ni fecha programada</p>
+                            <Btn kind="soft" iconName="Plus" className="!py-2" onClick={() => open({ k: 'debtpay', debt })}>Registrar abono</Btn>
+                          </>
+                        ) : (
+                          <p className="flex-1 text-xs font-semibold text-mute">Primera cuota programada más adelante</p>
+                        )}
+                      </div>
                     </li>
                   </Rise>
                 )

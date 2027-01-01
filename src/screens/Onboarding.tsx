@@ -18,7 +18,7 @@ export function Onboarding() {
     const total = s.members.a.income + s.members.b.income
     const categories = defaultCategories(total, s.settings.currency)
     const essential = categories.filter((c) => c.priority === 'esencial').reduce((x, c) => x + c.budget, 0)
-    s.replace({ members: s.members, categories, txs: [], bills: [], goals: starterGoals(essential), settings: { ...s.settings, onboarded: true } })
+    s.replace({ members: s.members, categories, txs: [], bills: [], debts: [], goals: starterGoals(essential), settings: { ...s.settings, onboarded: true } })
   }
   return (
     <div className="hero grid min-h-dvh place-items-center p-5 text-white">

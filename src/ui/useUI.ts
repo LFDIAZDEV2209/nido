@@ -1,8 +1,8 @@
 import { create } from 'zustand'
-import type { Bill, Category, Goal, MemberId, Tx } from '../types'
+import type { Bill, Category, Debt, Goal, MemberId, Tx } from '../types'
 
 export type Tab = 'inicio' | 'movs' | 'plan' | 'hogar'
-export type PlanTab = 'presupuesto' | 'fijos' | 'metas'
+export type PlanTab = 'presupuesto' | 'fijos' | 'deudas' | 'metas'
 export type SheetState =
   | { k: 'tx'; tx?: Tx }
   | { k: 'cat'; cat?: Category }
@@ -14,6 +14,8 @@ export type SheetState =
   | { k: 'guide' }
   | { k: 'login' }
   | { k: 'who' }
+  | { k: 'debt'; debt?: Debt }
+  | { k: 'debtpay'; debt: Debt; period?: string }
   | { k: 'modo' }
   | null
 
@@ -21,6 +23,9 @@ interface UI {
   tab: Tab
   planTab: PlanTab
   sheet: SheetState
+  /** pagos recién registrados con un toque: su fila se queda quieta unos segundos, con Deshacer */
+  recent: Record<string, true>
+  markRecent: (key: string, on?: boolean) => void
   go: (tab: Tab, planTab?: PlanTab) => void
   open: (s: SheetState) => void
   close: () => void
@@ -29,6 +34,14 @@ export const useUI = create<UI>((set) => ({
   tab: 'inicio',
   planTab: 'presupuesto',
   sheet: null,
+  recent: {},
+  markRecent: (key, on = true) => {
+    set((s) => {
+      const { [key]: _drop, ...rest } = s.recent
+      return { recent: on ? { ...rest, [key]: true } : rest }
+    })
+    if (on) setTimeout(() => set((s) => { const { [key]: _drop, ...rest } = s.recent; return { recent: rest } }), 6000)
+  },
   go: (tab, planTab) => {
     set((s) => ({ tab, planTab: planTab ?? s.planTab }))
     scrollTo({ top: 0 })

@@ -5,13 +5,21 @@ const URL = `https://dynamodb.${REGION}.amazonaws.com/`
 const ddb = async (op: string, body: Record<string, unknown>) => awsJson(URL, `DynamoDB_20120810.${op}`, { TableName: TABLE, ...body }, '1.0', await awsClient())
 const key = (sk: string) => ({ pk: { S: HOME }, sk: { S: sk } })
 
+/**
+ * Versión del formato de datos que entiende esta app. Si la nube ya está en una mayor,
+ * esta app deja de sincronizar y pide actualizarse, en vez de dañar lo que no conoce.
+ */
+export const SCHEMA = 2
+/** Tipos que la primera versión publicada no conocía: van en otro atributo para que ella no los vea ni los borre. */
+const attrFor = (sk: string) => (sk.startsWith('debt#') ? 'j2' : 'j')
+
 /** Contador de cambios del hogar: leerlo cuesta casi nada y evita traer todo en cada consulta. */
-export async function getVersion(): Promise<number> {
+export async function getMeta(): Promise<{ v: number; schema: number }> {
   const r = await ddb('GetItem', { Key: key('meta'), ConsistentRead: true })
-  return Number(r.Item?.v?.N ?? 0)
+  return { v: Number(r.Item?.v?.N ?? 0), schema: Number(r.Item?.sch?.N ?? 1) }
 }
 export async function bumpVersion(): Promise<number> {
-  const r = await ddb('UpdateItem', { Key: key('meta'), UpdateExpression: 'ADD v :one', ExpressionAttributeValues: { ':one': { N: '1' } }, ReturnValues: 'UPDATED_NEW' })
+  const r = await ddb('UpdateItem', { Key: key('meta'), UpdateExpression: 'ADD v :one SET sch = :s', ExpressionAttributeValues: { ':one': { N: '1' }, ':s': { N: String(SCHEMA) } }, ReturnValues: 'UPDATED_NEW' })
   return Number(r.Attributes.v.N)
 }
 export async function queryAll(): Promise<Record<string, string>> {
@@ -19,7 +27,10 @@ export async function queryAll(): Promise<Record<string, string>> {
   let ExclusiveStartKey: unknown
   do {
     const r = await ddb('Query', { KeyConditionExpression: 'pk = :p', ExpressionAttributeValues: { ':p': { S: HOME } }, ConsistentRead: true, ExclusiveStartKey })
-    for (const it of r.Items ?? []) if (it.j?.S && !it.d?.BOOL) out[it.sk.S] = it.j.S
+    for (const it of r.Items ?? []) {
+      const j = it.j?.S ?? it.j2?.S
+      if (j && !it.d?.BOOL) out[it.sk.S] = j
+    }
     ExclusiveStartKey = r.LastEvaluatedKey
   } while (ExclusiveStartKey)
   return out
@@ -27,7 +38,7 @@ export async function queryAll(): Promise<Record<string, string>> {
 /** Guarda o marca como borrado (null) cada registro. */
 export async function putMany(items: Record<string, string | null>) {
   const now = String(Date.now())
-  let reqs = Object.entries(items).map(([sk, j]) => ({ PutRequest: { Item: { ...key(sk), u: { N: now }, ...(j === null ? { d: { BOOL: true } } : { j: { S: j } }) } } }))
+  let reqs = Object.entries(items).map(([sk, j]) => ({ PutRequest: { Item: { ...key(sk), u: { N: now }, ...(j === null ? { d: { BOOL: true } } : { [attrFor(sk)]: { S: j } }) } } }))
   for (let tries = 0; reqs.length; tries++) {
     if (tries > 8) throw new Error('No se pudo guardar en la nube')
     const chunk = reqs.slice(0, 25)

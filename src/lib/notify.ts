@@ -1,5 +1,5 @@
 import type { Data } from '../types'
-import { billStatuses } from './finance'
+import { occurrences } from './schedule'
 import { thisMonth, today } from './format'
 
 export async function enableNotifications(): Promise<boolean> {
@@ -17,10 +17,10 @@ export async function notifyDueBills(d: Data) {
   if (!d.settings.notify || !('Notification' in window) || Notification.permission !== 'granted') return
   const key = 'nido-notified'
   if (localStorage.getItem(key) === today()) return
-  const due = billStatuses(d, thisMonth()).filter((b) => b.state === 'late' || b.state === 'soon')
+  const due = occurrences(d, thisMonth(), today()).filter((o) => o.state === 'vencido' || o.state === 'pronto')
   if (!due.length) return
   localStorage.setItem(key, today())
-  const body = due.map((b) => `${b.bill.name}: ${b.state === 'late' ? 'vencido' : b.days === 0 ? 'hoy' : `en ${b.days} d`}`).join('\n')
+  const body = due.map((o) => `${o.name}: ${o.state === 'vencido' ? 'vencido' : o.days === 0 ? 'hoy' : `en ${o.days} d`}`).join('\n')
   const title = `Nido · ${due.length} pago${due.length > 1 ? 's' : ''} por hacer`
   try {
     const reg = await navigator.serviceWorker?.getRegistration()

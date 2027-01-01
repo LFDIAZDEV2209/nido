@@ -43,6 +43,9 @@ export default function App() {
   }, [mode])
   useEffect(() => {
     if (!s.settings.onboarded) return
+    useStore.getState().runSchedule()
+    const wake = () => document.visibilityState === 'visible' && useStore.getState().runSchedule()
+    document.addEventListener('visibilitychange', wake)
     void notifyDueBills(pickData(useStore.getState()))
     if (new URLSearchParams(location.search).has('add')) open({ k: 'tx' })
     // eslint-disable-next-line react-hooks/exhaustive-deps

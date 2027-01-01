@@ -28,7 +28,17 @@ Escenarios para ver cada estado sin tocar tus datos: `?scenario=demo | empty | a
 - Si los dos cambian el mismo registro a la vez, gana el último dispositivo que sincroniza.
 - Hosting: AWS Amplify (despliegue manual del `dist/`).
 
+## Deudas y pagos programados
+
+- `src/lib/schedule.ts` calcula, solo con lo que ustedes escriben, qué cuota toca y cuándo. No mueve plata ni habla con bancos.
+- Una cuota es (deuda, mes) y su movimiento tiene un id fijo: registrarla dos veces, o desde dos celulares, da un solo movimiento.
+- Estados: programado, ya se puede pagar / vence pronto, vencido, pagado, omitido. Lo programado no cuenta como gasto.
+- Formas de cuota: fija, alterna dos valores, cambia cada mes (valor por mes o se pide al pagar), o sin cuota. Fechas: día fijo, ventana entre dos días, o sin fecha estricta.
+- Solo las deudas marcadas como "se descuenta sola" se registran automáticamente al llegar su fecha.
+- Pruebas: `npm test` (reglas) y el flujo en navegador descrito en la conversación de desarrollo.
+
 ## Estado
 
 - Hecho: app completa, instalable, offline, login de los dos, sincronización entre dispositivos, copia/restauración en JSON, aviso diario de fijos por vencer al abrir la app.
+- En la rama `deudas`, sin desplegar: módulo de deudas y pagos programados. Falta probar su sincronización entre dos dispositivos contra la nube.
 - Pendiente: avisos programados con la app cerrada (push web o Telegram).

@@ -2,7 +2,9 @@ import { motion } from 'motion/react'
 import { Check, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useStore, pickData } from '../store'
-import type { MemberId, Priority, Scope, Tx, WorkStatus } from '../types'
+import type { Debt, DebtKind, MemberId, Priority, Scope, Tx, WorkStatus } from '../types'
+import { debtAmount, debtTx, possibleDuplicate } from '../lib/schedule'
+import { addMonths, dayLabel, monthLabel, thisMonth } from '../lib/format'
 import { MODE_INFO, PRIORITY_INFO, actionPlan, balance, getMode, goalSaved, other, shareA } from '../lib/finance'
 import { isoDate, today } from '../lib/format'
 import { Avatar, Btn, Chips, Field, IconBadge, MoneyInput, Segmented, Sheet, useMoney } from '../ui/kit'
@@ -144,6 +146,12 @@ function TxForm({ tx }: { tx?: Tx }) {
         <Field label="Nota">
           <input className="field" placeholder="Opcional" value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
+      )}
+      {tx?.debtId && (
+        <p className="mb-4 rounded-2xl bg-card2 p-3 text-xs font-semibold text-mute">
+          {tx.auto ? 'Nido registró este pago solo, en la fecha programada. ' : 'Pago de una cuota de deuda. '}
+          Si lo borran, la cuota vuelve a quedar sin pagar{tx.auto ? ' y no se registra sola otra vez' : ''}.
+        </p>
       )}
       <SaveRow onSave={save} disabled={!ok} onDelete={tx ? () => (s.deleteTx(tx.id), close()) : undefined} />
     </>
@@ -430,6 +438,212 @@ function Guide() {
   )
 }
 
+export const DEBT_KINDS: Record<DebtKind, { label: string; icon: string }> = {
+  tarjeta: { label: 'Tarjeta', icon: 'CreditCard' },
+  credito: { label: 'Crédito', icon: 'Landmark' },
+  libranza: { label: 'Libranza', icon: 'Briefcase' },
+  educativo: { label: 'Educativo', icon: 'GraduationCap' },
+  persona: { label: 'A una persona', icon: 'Users' },
+  otro: { label: 'Otra', icon: 'Receipt' },
+}
+const Toggle = ({ checked, onChange, children }: { checked: boolean; onChange: (v: boolean) => void; children: React.ReactNode }) => (
+  <label className="mb-4 flex items-center gap-3 rounded-2xl bg-card2 p-3 text-sm font-semibold">
+    <input type="checkbox" className="size-5 shrink-0 accent-[var(--accent)]" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+    <span>{children}</span>
+  </label>
+)
+
+type PayMode = 'fija' | 'alterna' | 'variable' | 'libre'
+type WhenMode = 'dia' | 'ventana' | 'flexible'
+const DayInput = ({ label, value, onChange }: { label: string; value: number; onChange: (n: number) => void }) => (
+  <Field label={label}>
+    <input aria-label={label} className="field num" type="number" min={1} max={31} value={value || ''} onChange={(e) => onChange(Math.min(31, Math.max(0, Number(e.target.value) || 0)))} />
+  </Field>
+)
+
+function DebtForm({ debt }: { debt?: Debt }) {
+  const s = useStore()
+  const close = useUI((u) => u.close)
+  const [name, setName] = useState(debt?.name ?? '')
+  const [kind, setKind] = useState<DebtKind>(debt?.kind ?? 'credito')
+  const [balance, setBalance] = useState(debt?.balance ?? 0)
+  const [mode, setMode] = useState<PayMode>(debt?.noSchedule ? 'libre' : debt?.alternate ? 'alterna' : debt?.variable ? 'variable' : 'fija')
+  const [when, setWhen] = useState<WhenMode>(debt?.flexible ? 'flexible' : debt?.payFrom ? 'ventana' : 'dia')
+  const [payment, setPayment] = useState(debt?.payment ?? 0)
+  const [altA, setAltA] = useState(debt?.alternate?.[0] ?? 0)
+  const [altB, setAltB] = useState(debt?.alternate?.[1] ?? 0)
+  const [amounts, setAmounts] = useState<Record<string, number>>(debt?.amounts ?? {})
+  const [dueDay, setDueDay] = useState(debt?.dueDay ?? 0)
+  const [payFrom, setPayFrom] = useState(debt?.payFrom ?? 0)
+  const [installments, setInstallments] = useState(debt?.installments ? String(debt.installments) : '')
+  const [rate, setRate] = useState(debt?.rate ? String(debt.rate) : '')
+  const [note, setNote] = useState(debt?.note ?? '')
+  const [owner, setOwner] = useState<Scope>(debt?.owner ?? 'shared')
+  const [payer, setPayer] = useState<MemberId>(debt?.payer ?? s.settings.me)
+  const [auto, setAuto] = useState(debt?.auto ?? false)
+  const [first, setFirst] = useState<'now' | 'next'>('now')
+  const start = debt?.startMonth ?? (first === 'now' ? thisMonth() : addMonths(thisMonth(), 1))
+  const scheduled = mode !== 'libre'
+  const canAuto = mode !== 'variable' && scheduled && when !== 'flexible'
+  const amountOk = mode === 'fija' ? payment > 0 : mode === 'alterna' ? altA > 0 && altB > 0 : true
+  const whenOk = !scheduled || when === 'flexible' || (dueDay >= 1 && (when === 'dia' || (payFrom >= 1 && payFrom < dueDay)))
+  const ok = name.trim() && balance > 0 && amountOk && whenOk
+  const save = () => {
+    s.saveDebt({
+      id: debt?.id,
+      name: name.trim(),
+      kind,
+      balance,
+      noSchedule: !scheduled,
+      variable: mode === 'variable',
+      alternate: mode === 'alterna' ? [altA, altB] : undefined,
+      payment: mode === 'fija' ? payment : 0,
+      amounts: mode === 'variable' ? Object.fromEntries(Object.entries(amounts).filter(([, v]) => v > 0)) : undefined,
+      flexible: scheduled && when === 'flexible',
+      dueDay: !scheduled || when === 'flexible' ? 31 : dueDay,
+      payFrom: scheduled && when === 'ventana' ? payFrom : undefined,
+      installments: Number(installments) > 0 ? Math.round(Number(installments)) : undefined,
+      rate: Number(rate.replace(',', '.')) > 0 ? Number(rate.replace(',', '.')) : undefined,
+      note: note.trim() || undefined,
+      owner,
+      payer,
+      auto: auto && canAuto,
+      ...(debt ? {} : { startMonth: start }),
+    })
+    close()
+  }
+  return (
+    <>
+      <Field label="Nombre"><input className="field" autoFocus={!debt} value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej. Crédito educativo" /></Field>
+      <Field label="Tipo">
+        <Chips<DebtKind> value={kind} onChange={setKind} options={(Object.keys(DEBT_KINDS) as DebtKind[]).map((k) => ({ value: k, label: DEBT_KINDS[k].label }))} />
+      </Field>
+      <Field label="Saldo que deben hoy"><MoneyInput value={balance} onChange={setBalance} /></Field>
+      <Field label="¿Cómo es la cuota?">
+        <Chips<PayMode>
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: 'fija', label: 'Fija' },
+            { value: 'alterna', label: 'Alterna dos valores' },
+            { value: 'variable', label: 'Cambia cada mes' },
+            { value: 'libre', label: 'Sin cuota por ahora' },
+          ]}
+        />
+      </Field>
+      {!debt && scheduled && (
+        <Field label="Primera cuota que Nido programa">
+          <Chips value={first} onChange={setFirst} options={[{ value: 'now', label: monthLabel(thisMonth()) }, { value: 'next', label: monthLabel(addMonths(thisMonth(), 1)) }]} />
+        </Field>
+      )}
+      {mode === 'fija' && <Field label="Cuota mensual"><MoneyInput value={payment} onChange={setPayment} /></Field>}
+      {mode === 'alterna' && (
+        <>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={monthLabel(start, true)}><MoneyInput value={altA} onChange={setAltA} /></Field>
+            <Field label={monthLabel(addMonths(start, 1), true)}><MoneyInput value={altB} onChange={setAltB} /></Field>
+          </div>
+          <p className="-mt-2 mb-4 text-xs text-mute">Se repiten en meses alternos hasta que cambien o cierren la deuda.</p>
+        </>
+      )}
+      {mode === 'variable' && (
+        <Field label="Valores que ya conocen · opcional">
+          <div className="space-y-2">
+            {[0, 1, 2].map((i) => addMonths(start, i)).map((m) => (
+              <div key={m} className="grid grid-cols-[6.5rem_1fr] items-center gap-2">
+                <span className="text-sm font-semibold">{monthLabel(m)}</span>
+                <MoneyInput value={amounts[m] ?? 0} onChange={(n) => setAmounts({ ...amounts, [m]: n })} />
+              </div>
+            ))}
+          </div>
+          <p className="mt-1.5 text-xs text-mute">El mes que no tenga valor queda «por definir» y Nido lo pide al pagar.</p>
+        </Field>
+      )}
+      {mode === 'libre' && <p className="mb-4 rounded-2xl bg-card2 p-3 text-xs font-semibold text-mute">Nido guarda el saldo y no programa nada. Registran un abono cuando ocurra.</p>}
+      {scheduled && (
+        <>
+          <Field label="¿Cuándo se paga?">
+            <Chips<WhenMode>
+              value={when}
+              onChange={setWhen}
+              options={[
+                { value: 'dia', label: 'Un día fijo' },
+                { value: 'ventana', label: 'Entre dos días' },
+                { value: 'flexible', label: 'Sin fecha estricta' },
+              ]}
+            />
+          </Field>
+          {when === 'dia' && <DayInput label="Día de pago" value={dueDay} onChange={setDueDay} />}
+          {when === 'ventana' && (
+            <div className="grid grid-cols-2 gap-3">
+              <DayInput label="Desde el día" value={payFrom} onChange={setPayFrom} />
+              <DayInput label="Hasta el día" value={dueDay} onChange={setDueDay} />
+            </div>
+          )}
+          {when === 'flexible' && <p className="mb-4 rounded-2xl bg-card2 p-3 text-xs font-semibold text-mute">Aparece como pendiente del mes y nunca como vencida. Si no se paga, pasa al mes siguiente.</p>}
+        </>
+      )}
+      <Field label="Nota · opcional"><input className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ej. puedo pagar el 30 o el 1" /></Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Cuotas que faltan · opcional"><input aria-label="Cuotas que faltan" className="field num" inputMode="numeric" value={installments} onChange={(e) => setInstallments(e.target.value.replace(/\D/g, ''))} placeholder="—" /></Field>
+        <Field label="Tasa E.A. % · opcional"><input aria-label="Tasa efectiva anual" className="field num" inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value.replace(/[^\d.,]/g, ''))} placeholder="—" /></Field>
+      </div>
+      <Field label="¿De quién es?"><ScopeChips value={owner} onChange={setOwner} /></Field>
+      <Field label="¿Quién la paga?"><WhoPicker value={payer} onChange={setPayer} /></Field>
+      {canAuto && <Toggle checked={auto} onChange={setAuto}>Se descuenta sola (débito automático o libranza): Nido anota el pago el último día indicado. Nido no mueve plata.</Toggle>}
+      <SaveRow disabled={!ok} onSave={save} onDelete={debt ? () => confirm('Se quita la deuda. Los pagos ya registrados quedan en Movimientos.') && (s.deleteDebt(debt.id), close()) : undefined} />
+    </>
+  )
+}
+
+function DebtPayForm({ debt, period }: { debt: Debt; period?: string }) {
+  const s = useStore()
+  const { close, open } = useUI()
+  const fmt = useMoney()
+  const d = pickData(s)
+  const existing = period ? debtTx(d, debt.id, period) : undefined
+  const [amount, setAmount] = useState(period ? (debtAmount(debt, period) ?? 0) : 0)
+  const [date, setDate] = useState(today())
+  const [newBalance, setNewBalance] = useState(0)
+  const [touched, setTouched] = useState(false)
+  const dup = amount > 0 ? possibleDuplicate(d, period, amount) : undefined
+  const pay = (linkTxId?: string) => (s.payDebt(debt.id, period, { amount, date, linkTxId, newBalance: touched ? newBalance : undefined }), close())
+  if (existing)
+    return (
+      <div className="pb-2 text-center">
+        <p className="mb-1 font-display text-lg font-bold text-good">Esta cuota ya está registrada</p>
+        <p className="mb-4 text-sm text-mute">{monthLabel(period!)} · {fmt(existing.amount)} · {dayLabel(existing.date)}</p>
+        <Btn kind="soft" iconName="Receipt" onClick={() => open({ k: 'tx', tx: existing })}>Ver el movimiento</Btn>
+      </div>
+    )
+  return (
+    <>
+      <div className="mb-2 flex items-center gap-3">
+        <IconBadge name={DEBT_KINDS[debt.kind].icon} color="#7c7a92" />
+        <div>
+          <p className="font-bold">{debt.name}</p>
+          <p className="text-sm text-mute">{period ? `Cuota de ${monthLabel(period)}` : 'Abono'}</p>
+        </div>
+      </div>
+      <MoneyInput big autoFocus={amount === 0} value={amount} onChange={setAmount} />
+      {dup && (
+        <div className="mb-4 rounded-2xl border-2 border-warn/50 p-3">
+          <p className="text-sm font-semibold">Ya hay un gasto de {fmt(dup.amount)} el {dayLabel(dup.date).toLowerCase()}{dup.note ? ` («${dup.note}»)` : ''}. ¿Es este mismo pago?</p>
+          <Btn kind="soft" className="mt-2 w-full" iconName="Check" onClick={() => pay(dup.id)}>Sí, usar ese y no crear otro</Btn>
+        </div>
+      )}
+      <Field label="Fecha del pago">
+        <input type="date" aria-label="Fecha del pago" className="field" value={date} max={today()} onChange={(e) => e.target.value && setDate(e.target.value)} />
+      </Field>
+      <Field label="Saldo después de este pago · opcional">
+        <MoneyInput value={newBalance} onChange={(n) => (setNewBalance(n), setTouched(true))} />
+        <p className="mt-1.5 text-xs text-mute">Cópienlo del extracto. Nido no calcula intereses: sin este dato el saldo queda en {fmt(debt.balance, true)}.</p>
+      </Field>
+      <SaveRow disabled={amount <= 0} onSave={() => pay()} />
+    </>
+  )
+}
+
 const AUTH_ERR: Record<string, string> = {
   NotAuthorizedException: 'Correo o clave incorrectos',
   UserNotFoundException: 'Correo o clave incorrectos',
@@ -534,6 +748,8 @@ export function Sheets() {
       : s.k === 'settle' ? 'Saldar cuentas'
       : s.k === 'member' ? 'Perfil'
       : s.k === 'modo' ? 'Plan del hogar'
+      : s.k === 'debt' ? (s.debt ? 'Deuda' : 'Nueva deuda')
+      : s.k === 'debtpay' ? 'Registrar pago'
       : s.k === 'login' ? 'Entrar a Nido'
       : s.k === 'who' ? '¿Quién usa este dispositivo?'
       : 'Cómo usar Nido'
@@ -548,6 +764,8 @@ export function Sheets() {
       {s?.k === 'member' && <MemberForm id={s.id} />}
       {s?.k === 'modo' && <ModoPanel />}
       {s?.k === 'guide' && <Guide />}
+      {s?.k === 'debt' && <DebtForm debt={s.debt} />}
+      {s?.k === 'debtpay' && <DebtPayForm key={s.debt.id + (s.period ?? '')} debt={s.debt} period={s.period} />}
       {s?.k === 'login' && <LoginForm />}
       {s?.k === 'who' && <WhoForm />}
     </Sheet>

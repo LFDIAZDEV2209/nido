@@ -1,5 +1,6 @@
 import type { Category, Data, Goal, MemberId, Priority, Tx } from '../types'
 import { CURRENCIES, addMonths, isoDate, round, thisMonth, uid } from './format'
+import { withDebtCategory } from './schedule'
 
 const CATS: [string, string, string, string, Priority, number][] = [
   // id, nombre, icono, color, prioridad, % del ingreso
@@ -37,6 +38,7 @@ export function emptyData(): Data {
     txs: [],
     bills: [],
     goals: [],
+    debts: [],
     settings: { currency: 'COP', splitMode: 'proporcional', customShareA: 0.5, modeOverride: 'auto', theme: 'auto', me: 'a', onboarded: false, notify: false },
   }
 }
@@ -107,5 +109,10 @@ export function demoData(currency = 'COP'): Data {
     { id: 'g2', name: 'Viaje a San Andrés', icon: 'Plane', color: '#00b894', target: $(6000000), contributions: contrib(500000, 4) },
     { id: 'g3', name: 'Sofá nuevo', icon: 'Sofa', color: '#f47230', target: $(3200000), contributions: contrib(400000, 2) },
   ]
+  d.debts = [
+    { id: 'dd1', name: 'Crédito de libre inversión', kind: 'credito', owner: 'shared', payer: 'a', balance: $(8400000), initialBalance: $(8400000), balanceAt: mk + '-01', payment: $(420000), dueDay: 12, installments: 24, rate: 24.5, startMonth: mk, auto: true },
+    { id: 'dd2', name: 'Tarjeta de crédito', kind: 'tarjeta', owner: 'b', payer: 'b', balance: $(1350000), initialBalance: $(1350000), balanceAt: mk + '-01', payment: 0, variable: true, dueDay: 20, startMonth: mk },
+  ]
+  d.categories = withDebtCategory(d.categories, d.debts, mk)
   return d
 }

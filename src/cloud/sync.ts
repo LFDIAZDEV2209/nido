@@ -1,8 +1,8 @@
 import { create } from 'zustand'
 import { pickData, useStore } from '../store'
-import type { Bill, Category, Data, Goal, Member, MemberId, Tx } from '../types'
+import type { Bill, Category, Data, Debt, Goal, Member, MemberId, Tx } from '../types'
 import { CloudError, getSession, signOut } from './auth'
-import { bumpVersion, getVersion, putMany, queryAll } from './db'
+import { SCHEMA, bumpVersion, getMeta, putMany, queryAll } from './db'
 
 type Flat = Record<string, string>
 const STATE = 'nido-sync'
@@ -10,7 +10,7 @@ const SHARED = ['currency', 'splitMode', 'customShareA', 'modeOverride'] as cons
 
 interface Cloud {
   email: string | null
-  status: 'off' | 'syncing' | 'ok' | 'offline' | 'error'
+  status: 'off' | 'syncing' | 'ok' | 'offline' | 'error' | 'update'
   lastSync: number
   needsWho: boolean
 }
@@ -26,6 +26,7 @@ export function flatten(d: Data): Flat {
   for (const t of d.txs) f[`tx#${t.id}`] = canon(t)
   for (const b of d.bills) f[`bill#${b.id}`] = canon(b)
   for (const g of d.goals) f[`goal#${g.id}`] = canon(g)
+  for (const x of d.debts ?? []) f[`debt#${x.id}`] = canon(x)
   return f
 }
 
@@ -33,9 +34,10 @@ const setOne = <T extends { id: string }>(list: T[], id: string, val: T | null) 
   const rest = list.filter((x) => x.id !== id)
   return val ? [...rest, val] : rest
 }
-function applyRemote(changes: Record<string, string | null>) {
+export function applyRemote(changes: Record<string, string | null>) {
   useStore.setState((s) => {
     let { members, categories, txs, bills, goals, settings } = s
+    let debts = s.debts ?? []
     for (const [k, j] of Object.entries(changes)) {
       const [kind, id] = k.split('#')
       const val = j === null ? null : JSON.parse(j)
@@ -45,11 +47,13 @@ function applyRemote(changes: Record<string, string | null>) {
       else if (kind === 'tx') txs = setOne(txs, id, val as Tx | null)
       else if (kind === 'bill') bills = setOne(bills, id, val as Bill | null)
       else if (kind === 'goal') goals = setOne(goals, id, val as Goal | null)
+      else if (kind === 'debt') debts = setOne(debts, id, val as Debt | null)
     }
     return {
       members,
       settings,
       bills,
+      debts: [...debts].sort((x, y) => x.name.localeCompare(y.name)),
       categories: [...categories].sort((x, y) => (x.order ?? 0) - (y.order ?? 0)),
       txs: [...txs].sort((x, y) => (x.date === y.date ? y.createdAt - x.createdAt : x.date < y.date ? 1 : -1)),
       goals: [...goals].sort((x, y) => Number(!!y.emergency) - Number(!!x.emergency) || x.name.localeCompare(y.name)),
@@ -84,7 +88,8 @@ let applying = false
 async function cycle() {
   const st = load()
   const local = localFlat()
-  const v = await getVersion()
+  const { v, schema } = await getMeta()
+  if (schema > SCHEMA) throw new CloudError('NeedsUpdate', 'Actualiza Nido')
   if (st.base && v === st.v && !differs(local, st.base)) return
   const remote = await queryAll()
   let base = st.base
@@ -144,6 +149,10 @@ export async function syncNow() {
     useCloud.setState({ status: 'ok', lastSync: Date.now() })
   } catch (e) {
     if (e instanceof CloudError && e.code === 'NotAuthorizedException') disconnect()
+    else if (e instanceof CloudError && e.code === 'NeedsUpdate') {
+      useCloud.setState({ status: 'update' })
+      void navigator.serviceWorker?.getRegistration().then((r) => r?.update())
+    }
     else useCloud.setState({ status: e instanceof CloudError && e.code === 'Network' ? 'offline' : 'error' })
   } finally {
     running = false
