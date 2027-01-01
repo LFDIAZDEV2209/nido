@@ -95,6 +95,19 @@ export function pendingOf(ctx: Ctx): Occ[] {
 }
 const occLine = (d: Data, o: Occ) => `${o.name} · ${o.amount == null ? 'valor por definir' : (o.confirm ? '≈ ' : '') + fmt(d)(o.amount)}${o.flexible ? '' : ` · ${o.state === 'vencido' ? 'vencido' : `hasta el ${Number(o.due.slice(8))}`}`}`
 
+/** Lo que esa persona no debería olvidar hoy: pagos suyos vencidos o que vencen en 3 días o menos. */
+export function reminders(ctx: Ctx): Result | null {
+  const due = pendingOf(ctx).filter((o) => o.payer === ctx.me && !o.flexible && (o.state === 'vencido' || (o.state === 'pronto' && o.days <= 3)))
+  if (!due.length) return null
+  const when = (o: Occ) => (o.state === 'vencido' ? `venció hace ${-o.days} d` : o.days === 0 ? 'vence HOY' : o.days === 1 ? 'vence mañana' : `vence en ${o.days} días`)
+  const f = fmt(ctx.data)
+  return {
+    text: '⏰ Para que no se te pase:\n' + due.map((o) => `• ${o.name} · ${o.amount == null ? 'valor por definir' : (o.confirm ? '≈ ' : '') + f(o.amount)} · ${when(o)}`).join('\n') + '\n\nCuando lo pagues, toca el botón.',
+    buttons: due.slice(0, 8).map((o) => [{ text: `✓ Ya pagué ${o.name}`, data: `p:${o.kind === 'bill' ? 'b' : 'd'}:${o.refId}:${o.period}` }]),
+    writes: [],
+  }
+}
+
 export function summaryText(ctx: Ctx): string {
   const { data: d, today } = ctx
   const mk = today.slice(0, 7)
@@ -143,7 +156,7 @@ export function payOcc(ctx: Ctx, kind: 'bill' | 'debt', refId: string, period: s
     if (debt.skipped?.includes(period)) writes.push({ sk: `debt#${debt.id}`, obj: { ...debt, skipped: debt.skipped.filter((k) => k !== period) } })
   } else {
     const b = d.bills.find((x) => x.id === refId)!
-    t = newTx(ctx, { type: 'expense', amount: value, scope: b.scope, paidBy: b.payer, categoryId: b.categoryId, billId: b.id, note: b.name })
+    t = newTx(ctx, { type: 'expense', amount: value, scope: b.scope, paidBy: o.payer, categoryId: b.categoryId, billId: b.id, note: b.name })
   }
   writes.push({ sk: `tx#${t.id}`, obj: t })
   const owes = t.scope !== 'shared' && t.scope !== t.paidBy ? ` ${d.members[t.scope].name} se lo debe a ${d.members[t.paidBy].name}.` : ''

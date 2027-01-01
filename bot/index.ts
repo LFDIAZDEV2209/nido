@@ -9,8 +9,8 @@ import { createHash } from 'node:crypto'
 import { GetParameterCommand, SSMClient } from '@aws-sdk/client-ssm'
 import type { MemberId } from '../src/types'
 import { today } from '../src/lib/format'
-import { HELP, handleCallback, handleText, pendingText, summaryText, type Buttons, type Ctx, type Pend, type Result } from './core'
-import { applyWrites, delX, firstTime, getX, loadData, putX } from './store'
+import { HELP, handleCallback, handleText, pendingText, reminders, summaryText, type Buttons, type Ctx, type Pend, type Result } from './core'
+import { applyWrites, delX, firstTime, getX, listX, loadData, putX } from './store'
 
 const TABLE = process.env.TABLE ?? 'nido'
 const TOKEN_PARAM = process.env.TOKEN_PARAM ?? '/nido/telegram-token'
@@ -68,7 +68,8 @@ export async function onUpdate(update: any, io: IO) {
 }
 
 async function telegramWebhook(event: any) {
-  const t = await token()
+  const t = await token().catch(() => '')
+  if (!t) return { statusCode: 503, body: 'bot sin configurar' }
   if (event.headers?.['x-telegram-bot-api-secret-token'] !== secretOf(t)) return { statusCode: 401, body: 'no' }
   const update = JSON.parse(event.isBase64Encoded ? Buffer.from(event.body, 'base64').toString() : (event.body ?? '{}'))
   try {
@@ -141,6 +142,19 @@ export const handler = async (event: any) => {
     await tg('setMyCommands', { commands: [{ command: 'resumen', description: 'Cómo vamos este mes' }, { command: 'pagos', description: 'Lo que falta por pagar' }, { command: 'deshacer', description: 'Borrar lo último que anoté' }, { command: 'ayuda', description: 'Cómo escribirme' }] })
     await putX(TABLE, 'config#bot', { url: process.env.FUNCTION_URL, telegram: me.username })
     return { ok: true, username: me.username }
+  }
+  if (!event.requestContext && event.action === 'remind') {
+    // Lo dispara un reloj de AWS: cada mañana, recordatorios; los domingos, además, el resumen de la semana.
+    const data = await loadData(TABLE)
+    const sent: { member: MemberId; text: string }[] = []
+    for (const chat of await listX<{ member: MemberId }>(TABLE, 'tg#')) {
+      const ctx: Ctx = { data, me: chat.obj.member, today: today() }
+      const r: Result | null = event.weekly ? { text: '📊 Resumen de la semana\n\n' + summaryText(ctx) + '\n\nDiez minutos juntos para revisarlo 💛', writes: [] } : reminders(ctx)
+      if (!r) continue
+      sent.push({ member: chat.obj.member, text: r.text })
+      if (!event.dry) await tg('sendMessage', { chat_id: Number(chat.sk.slice(3)), text: r.text, ...keyboard(r.buttons) }).catch((e) => console.error('remind failed', (e as Error).message))
+    }
+    return { ok: true, dry: !!event.dry, sent }
   }
   if (!event.requestContext && event.action === 'test' && event.table === 'nido-test') {
     if (event.mcp) return mcp(event.mcp, event.table)

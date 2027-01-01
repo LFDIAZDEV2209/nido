@@ -8,7 +8,8 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
+      injectRegister: false,
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
         name: 'Nido · Finanzas en pareja',
@@ -27,7 +28,7 @@ export default defineConfig({
         ],
         shortcuts: [{ name: 'Nuevo gasto', url: '/?add=1', icons: [{ src: 'pwa-192.png', sizes: '192x192' }] }],
       },
-      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'] },
+      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], cleanupOutdatedCaches: true },
     }),
   ],
 })

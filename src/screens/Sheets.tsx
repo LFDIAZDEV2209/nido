@@ -3,7 +3,7 @@ import { Check, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useStore, pickData } from '../store'
 import type { Debt, DebtKind, MemberId, Priority, Scope, Tx, WorkStatus } from '../types'
-import { debtAmount, debtTx, possibleDuplicate } from '../lib/schedule'
+import { billTurn, debtAmount, debtTx, possibleDuplicate } from '../lib/schedule'
 import { addMonths, dayLabel, monthLabel, thisMonth } from '../lib/format'
 import { MODE_INFO, PRIORITY_INFO, actionPlan, balance, getMode, goalSaved, other, shareA } from '../lib/finance'
 import { isoDate, today } from '../lib/format'
@@ -195,8 +195,10 @@ function BillForm({ bill }: { bill?: import('../types').Bill }) {
   const [amount, setAmount] = useState(bill?.amount ?? 0)
   const [dueDay, setDueDay] = useState(bill?.dueDay ?? 1)
   const [variable, setVariable] = useState(bill?.variable ?? false)
-  const [every, setEvery] = useState<'1' | '2'>(bill?.every === 2 ? '2' : '1')
+  const [turns, setTurns] = useState<(MemberId | 'x')[] | null>(bill?.rotation?.length ? bill.rotation : bill?.every === 2 ? [bill.payer, 'x'] : null)
   const [start, setStart] = useState(bill?.startMonth ?? thisMonth())
+  const turnName = (t: MemberId | 'x') => (t === 'x' ? 'No nos toca' : s.members[t].name)
+  const nextTurn = (t: MemberId | 'x'): MemberId | 'x' => (t === 'a' ? 'b' : t === 'b' ? 'x' : 'a')
   const [categoryId, setCategoryId] = useState(bill?.categoryId ?? s.categories[0]?.id ?? '')
   const [scope, setScope] = useState<Scope>(bill?.scope ?? 'shared')
   const [payer, setPayer] = useState<MemberId>(bill?.payer ?? s.settings.me)
@@ -215,13 +217,32 @@ function BillForm({ bill }: { bill?: import('../types').Bill }) {
       </div>
       {!dueDay && <p className="-mt-2 mb-4 text-xs text-mute">Sin día: aparece como pendiente del mes y nunca como vencido.</p>}
       <Toggle checked={variable} onChange={setVariable}>El valor cambia (dólares, consumo): Nido muestra el estimado y pide el valor real al pagar</Toggle>
-      <Field label="¿Cada cuánto?">
-        <Chips value={every} onChange={setEvery} options={[{ value: '1', label: 'Todos los meses' }, { value: '2', label: 'Un mes sí y uno no' }]} />
+      <Field label="¿Quién paga cada mes?">
+        <Chips value={turns ? 'turnos' : 'siempre'} onChange={(v) => setTurns(v === 'turnos' ? (turns ?? [payer, 'x']) : null)} options={[{ value: 'siempre', label: 'Siempre la misma persona' }, { value: 'turnos', label: 'Por turnos' }]} />
       </Field>
-      {every === '2' && (
-        <Field label="¿Qué mes te toca primero?">
-          <Chips value={start} onChange={setStart} options={[0, 1, 2].map((i) => ({ value: addMonths(thisMonth(), i), label: monthLabel(addMonths(thisMonth(), i), true) }))} />
-        </Field>
+      {turns && (
+        <>
+          <Field label="Primer mes de los turnos">
+            <Chips value={start} onChange={setStart} options={[...new Set([start, ...[0, 1, 2].map((i) => addMonths(thisMonth(), i))])].sort().map((m) => ({ value: m, label: monthLabel(m, true) }))} />
+          </Field>
+          <Field label="Turnos · toca cada uno para cambiarlo">
+            <ul className="space-y-1.5">
+              {turns.map((t, i) => (
+                <li key={i} className="flex items-center gap-2">
+                  <span className="w-16 shrink-0 text-xs font-semibold text-mute">{monthLabel(addMonths(start, i), true)}</span>
+                  <button aria-label={`Turno ${i + 1}: ${turnName(t)}. Tocar para cambiar`} onClick={() => setTurns(turns.map((x, j) => (j === i ? nextTurn(x) : x)))} className={`flex-1 rounded-2xl px-3 py-2 text-left text-sm font-bold ${t === 'x' ? 'bg-card2 text-mute' : 'bg-accent text-white dark:text-bg'}`}>
+                    {t === 'x' ? 'No nos toca' : `${s.members[t].emoji} ${s.members[t].name}`}
+                  </button>
+                  {turns.length > 2 && <button aria-label={`Quitar turno ${i + 1}`} onClick={() => setTurns(turns.filter((_, j) => j !== i))} className="grid size-9 place-items-center rounded-full bg-card2 text-mute">−</button>}
+                </li>
+              ))}
+            </ul>
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <p className="text-xs text-mute">Después del último turno vuelve a empezar.</p>
+              {turns.length < 6 && <Btn kind="soft" iconName="Plus" className="!py-2" onClick={() => setTurns([...turns, 'x'])}>Turno</Btn>}
+            </div>
+          </Field>
+        </>
       )}
       <Field label="Categoría">
         <select className="field" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
@@ -233,10 +254,12 @@ function BillForm({ bill }: { bill?: import('../types').Bill }) {
       <Field label="¿De quién es?">
         <ScopeChips value={scope} onChange={setScope} />
       </Field>
-      <Field label="¿Quién lo paga?">
-        <WhoPicker value={payer} onChange={setPayer} />
-      </Field>
-      <SaveRow disabled={!name.trim() || amount <= 0} onSave={() => (s.saveBill({ id: bill?.id, name: name.trim(), amount, dueDay, categoryId, scope, payer, variable, every: every === '2' ? 2 : undefined, startMonth: every === '2' ? start : undefined }), close())} onDelete={bill ? () => (s.deleteBill(bill.id), close()) : undefined} />
+      {!turns && (
+        <Field label="¿Quién lo paga?">
+          <WhoPicker value={payer} onChange={setPayer} />
+        </Field>
+      )}
+      <SaveRow disabled={!name.trim() || amount <= 0 || (!!turns && turns.every((t) => t === 'x'))} onSave={() => (s.saveBill({ id: bill?.id, name: name.trim(), amount, dueDay, categoryId, scope, payer, variable, every: undefined, rotation: turns ?? undefined, startMonth: turns ? start : undefined }), close())} onDelete={bill ? () => (s.deleteBill(bill.id), close()) : undefined} />
     </>
   )
 }
@@ -254,7 +277,7 @@ function BillPayForm({ bill }: { bill: import('../types').Bill }) {
       <Field label="Fecha del pago">
         <input type="date" aria-label="Fecha del pago" className="field" value={date} max={today()} onChange={(e) => e.target.value && setDate(e.target.value)} />
       </Field>
-      <SaveRow disabled={amount <= 0} onSave={() => (s.saveTx({ type: 'expense', amount, date, paidBy: bill.payer, scope: bill.scope, categoryId: bill.categoryId, billId: bill.id, note: bill.name }), close())} />
+      <SaveRow disabled={amount <= 0} onSave={() => (s.saveTx({ type: 'expense', amount, date, paidBy: billTurn(bill, thisMonth()) ?? bill.payer, scope: bill.scope, categoryId: bill.categoryId, billId: bill.id, note: bill.name }), close())} />
     </>
   )
 }

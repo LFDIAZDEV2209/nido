@@ -8,7 +8,7 @@ import { Amount, Bar, Btn, Empty, IconBadge, Ring, Rise, Segmented, useMoney } f
 import { icon } from '../ui/icons'
 import { useUI, type PlanTab } from '../ui/useUI'
 import { PageHeader } from './PageHeader'
-import { debtCurrent, debtDone, debtPaidCount, occurrences } from '../lib/schedule'
+import { billTurn, debtCurrent, debtDone, debtPaidCount, occurrences } from '../lib/schedule'
 import { dayLabel, today } from '../lib/format'
 import { DEBT_KINDS } from './Sheets'
 import { occLabel } from './OccRow'
@@ -130,7 +130,7 @@ export function Plan() {
             <ul className="space-y-3">
               {bills.map(({ bill, state, days }, i) => {
                 const c = s.categories.find((x) => x.id === bill.categoryId)
-                const payer = s.members[bill.payer]
+                const payer = s.members[billTurn(bill, mk) ?? bill.payer]
                 return (
                   <Rise key={bill.id} i={i}>
                     <li className={`card flex items-center gap-3 p-3.5 ${state === 'paid' ? 'opacity-60' : ''}`}>
@@ -144,7 +144,7 @@ export function Plan() {
                           <p className="truncate text-sm font-bold">{bill.name}</p>
                           <p className="text-xs font-semibold" style={{ color: state === 'late' ? 'var(--bad)' : state === 'soon' ? 'var(--warn)' : state === 'paid' ? 'var(--good)' : 'var(--mute)' }}>
                             {state === 'paid' ? 'Pagado' : !bill.dueDay ? 'Este mes, sin día fijo' : state === 'late' ? `Venció hace ${-days} d` : days === 0 ? 'Vence hoy' : `En ${days} d`} · {payer.emoji} {payer.name}
-                            {bill.every && bill.every > 1 ? ` · cada ${bill.every} meses` : ''}
+                            {bill.rotation?.length || (bill.every && bill.every > 1) ? ' · por turnos' : ''}
                           </p>
                         </div>
                         <span className="num text-sm font-bold">{bill.variable && state !== 'paid' ? '≈ ' : ''}{fmt(bill.amount, true)}</span>

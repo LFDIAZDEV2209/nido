@@ -198,3 +198,13 @@ describe('fijos especiales', () => {
     expect(occurrences(d, '2027-01', '2027-01-08')[0]).toMatchObject({ amount: 100, confirm: true, state: 'pronto' })
   })
 })
+
+describe('fijos por turnos', () => {
+  const base = { id: 'b1', name: 'Celulares', amount: 49900, dueDay: 0, categoryId: 'servicios', scope: 'shared' as const, payer: 'a' as const }
+  const months = ['2027-02', '2027-03', '2027-04', '2027-05', '2027-06', '2027-07', '2027-08']
+  const who = (bills: Data['bills']) => months.map((mk) => occurrences(data([], { bills }), mk, mk + '-10')[0]?.payer ?? '-')
+  it('un mes sí y uno no, desde marzo', () => expect(who([{ ...base, rotation: ['a', 'x'], startMonth: '2027-03' }])).toEqual(['-', 'a', '-', 'a', '-', 'a', '-']))
+  it('tres turnos: ella, él, otro', () => expect(who([{ ...base, rotation: ['b', 'a', 'x'], startMonth: '2027-03' }])).toEqual(['-', 'b', 'a', '-', 'b', 'a', '-']))
+  it('cuatro turnos cuando entra otra persona', () => expect(who([{ ...base, rotation: ['b', 'a', 'x', 'x'], startMonth: '2027-03' }])).toEqual(['-', 'b', 'a', '-', '-', 'b', 'a']))
+  it('la regla anterior (cada 2 meses) sigue funcionando', () => expect(who([{ ...base, every: 2, startMonth: '2027-03' }])).toEqual(['-', 'a', '-', 'a', '-', 'a', '-']))
+})

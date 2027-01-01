@@ -4,7 +4,7 @@ import type { Bill, Category, Data, Debt, Goal, Member, MemberId, Settings, Tx }
 import { demoData, emptyData } from './lib/demo'
 import { shareA } from './lib/finance'
 import { monthKey, today, uid } from './lib/format'
-import { buildDebtTx, debtTx, duePostings, withDebtCategory } from './lib/schedule'
+import { billTurn, buildDebtTx, debtTx, duePostings, withDebtCategory } from './lib/schedule'
 
 /**
  * Única puerta a los datos. Guarda en el dispositivo (localStorage);
@@ -86,7 +86,7 @@ const creator = (set: (fn: (s: Store) => Partial<Store>) => void, get: () => Sto
   deleteBill: (id) => set((s) => ({ bills: s.bills.filter((b) => b.id !== id) })),
   payBill: (id) => {
     const b = get().bills.find((x) => x.id === id)
-    if (b) get().saveTx({ type: 'expense', amount: b.amount, paidBy: b.payer, scope: b.scope, categoryId: b.categoryId, billId: b.id, note: b.name })
+    if (b) get().saveTx({ type: 'expense', amount: b.amount, paidBy: billTurn(b, monthKey(today())) ?? b.payer, scope: b.scope, categoryId: b.categoryId, billId: b.id, note: b.name })
   },
   saveGoal: (g) =>
     set((s) => ({

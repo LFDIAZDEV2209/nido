@@ -92,7 +92,18 @@ function debtOcc(d: Data, debt: Debt, period: string, todayIso: string): Occ {
 }
 
 /** ¿Este fijo toca en ese mes? (los hay cada dos meses, o que empiezan más adelante) */
-export const billDue = (b: Bill, mk: string) => (!b.startMonth || mk >= b.startMonth) && (!b.every || b.every < 2 || !b.startMonth || monthsBetween(b.startMonth, mk) % b.every === 0)
+export const billDue = (b: Bill, mk: string) => billTurn(b, mk) !== null
+
+/** A quién le toca pagar ese fijo en ese mes; null si ese mes no toca. */
+export function billTurn(b: Bill, mk: string): MemberId | null {
+  if (b.startMonth && mk < b.startMonth) return null
+  if (b.rotation?.length && b.startMonth) {
+    const turn = b.rotation[monthsBetween(b.startMonth, mk) % b.rotation.length]
+    return turn === 'x' ? null : turn
+  }
+  if (b.every && b.every > 1 && b.startMonth) return monthsBetween(b.startMonth, mk) % b.every === 0 ? b.payer : null
+  return b.payer
+}
 
 /** Todas las cuotas de una deuda hasta el mes indicado. */
 export const debtOccs = (d: Data, debt: Debt, until: string, todayIso: string) => debtPeriods(debt, until).map((p) => debtOcc(d, debt, p, todayIso))
@@ -112,7 +123,7 @@ export function occurrences(d: Data, mk: string, todayIso: string): Occ[] {
     const free = !b.dueDay // sin día fijo: pendiente del mes, nunca vencido
     const due = dueDate(mk, free ? 31 : b.dueDay)
     const days = daysBetween(todayIso, due)
-    out.push({ kind: 'bill', refId: b.id, period: mk, name: b.name, amount: tx ? tx.amount : b.amount, due, days, state: free && !tx ? 'programado' : stateOf(!!tx, false, days), tx, auto: false, flexible: free, confirm: !!b.variable, categoryId: b.categoryId, scope: b.scope, payer: b.payer })
+    out.push({ kind: 'bill', refId: b.id, period: mk, name: b.name, amount: tx ? tx.amount : b.amount, due, days, state: free && !tx ? 'programado' : stateOf(!!tx, false, days), tx, auto: false, flexible: free, confirm: !!b.variable, categoryId: b.categoryId, scope: b.scope, payer: billTurn(b, mk) ?? b.payer })
   }
   const isNow = mk === monthKey(todayIso)
   for (const debt of d.debts ?? []) {

@@ -107,6 +107,8 @@ export interface Bill {
   /** cada cuántos meses toca (1 = todos los meses) y desde cuál */
   every?: number
   startMonth?: string
+  /** turnos por mes desde `startMonth`, que se repiten: quién paga, o 'x' si ese mes no nos toca */
+  rotation?: (MemberId | 'x')[]
   note?: string
 }
 

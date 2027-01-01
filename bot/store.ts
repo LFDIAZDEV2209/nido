@@ -67,3 +67,9 @@ export async function firstTime(TableName: string, sk: string): Promise<boolean>
     throw e
   }
 }
+
+/** Registros del asistente cuyo nombre empieza por un prefijo (p. ej. los chats vinculados). */
+export async function listX<T>(TableName: string, prefix: string): Promise<{ sk: string; obj: T }[]> {
+  const r = await ddb.send(new QueryCommand({ TableName, KeyConditionExpression: 'pk = :p AND begins_with(sk, :s)', ExpressionAttributeValues: { ':p': HOME, ':s': { S: prefix } }, ConsistentRead: true }))
+  return (r.Items ?? []).filter((it) => it.x?.S).map((it) => ({ sk: it.sk.S!, obj: JSON.parse(it.x.S!) as T }))
+}

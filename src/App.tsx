@@ -13,6 +13,8 @@ import { Hogar } from './screens/Hogar'
 import { Onboarding } from './screens/Onboarding'
 import { Sheets } from './screens/Sheets'
 import { startSync, useCloud } from './cloud/sync'
+import { startUpdates } from './lib/update'
+import { useState } from 'react'
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'inicio', label: 'Inicio', icon: 'LayoutDashboard' },
@@ -51,6 +53,12 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.settings.onboarded])
 
+  const [updating, setUpdating] = useState(false)
+  useEffect(() => {
+    // no interrumpe si hay un formulario abierto: espera a que se cierre
+    const apply = startUpdates(() => !useUI.getState().sheet, () => setUpdating(true))
+    return useUI.subscribe((u) => !u.sheet && apply())
+  }, [])
   const needsWho = useCloud((c) => c.needsWho)
   useEffect(() => {
     if (!new URLSearchParams(location.search).has('scenario')) startSync()
@@ -121,6 +129,7 @@ export default function App() {
         </div>
       </nav>
       <Sheets />
+      {updating && <div role="status" className="grad fixed inset-x-0 top-0 z-[60] py-2 text-center text-sm font-bold text-white">Actualizando Nido…</div>}
     </div>
   )
 }

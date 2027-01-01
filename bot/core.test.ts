@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Data, Debt } from '../src/types'
 import { defaultCategories, emptyData } from '../src/lib/demo'
-import { guessCategory, handleCallback, handleText, parseAmount, payOcc, pendingOf, summaryText, type Ctx } from './core'
+import { guessCategory, handleCallback, handleText, parseAmount, payOcc, pendingOf, reminders, summaryText, type Ctx } from './core'
 
 const data = (): Data => {
   const d = emptyData()
@@ -125,4 +125,29 @@ it('resumen con los números del mes', () => {
   expect(s).toContain('Enero')
   expect(s).toMatch(/gastado \$\s?100\.000/)
   expect(s).toMatch(/Beto le debe \$\s?25\.000 a Ana/)
+})
+
+
+describe('recordatorios', () => {
+  const d0 = () => {
+    const d = data()
+    d.bills = [
+      { id: 'b1', name: 'Claude Max', amount: 350000, dueDay: 10, categoryId: 'suscripciones', scope: 'a', payer: 'a', variable: true },
+      { id: 'b2', name: 'Spotify', amount: 12000, dueDay: 0, categoryId: 'suscripciones', scope: 'shared', payer: 'a' },
+      { id: 'b3', name: 'De Beto', amount: 5000, dueDay: 9, categoryId: 'otros', scope: 'b', payer: 'b' },
+    ]
+    return d
+  }
+  const at = (today: string, me: 'a' | 'b' = 'a') => reminders({ data: d0(), me, today })
+  it('calla si no hay nada cercano', () => expect(at('2027-01-03')).toBeNull())
+  it('avisa 3 días antes, el mismo día y después, solo a quien le toca pagar', () => {
+    expect(at('2027-01-07')!.text).toContain('Claude Max · ≈')
+    expect(at('2027-01-07')!.text).toContain('vence en 3 días')
+    expect(at('2027-01-10')!.text).toContain('vence HOY')
+    expect(at('2027-01-12')!.text).toContain('venció hace 2 d')
+    expect(at('2027-01-07')!.text).not.toContain('De Beto')
+    expect(at('2027-01-08', 'b')!.text).toContain('De Beto')
+  })
+  it('lo que no tiene día fijo no molesta', () => expect(at('2027-01-31')!.text).not.toContain('Spotify'))
+  it('trae un botón por pago para marcarlo', () => expect(at('2027-01-10')!.buttons![0][0].data).toBe('p:b:b1:2027-01'))
 })
