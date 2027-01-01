@@ -1,0 +1,108 @@
+import { AnimatePresence, motion } from 'motion/react'
+import { Plus } from 'lucide-react'
+import { useEffect } from 'react'
+import { pickData, useStore } from './store'
+import { getMode } from './lib/finance'
+import { notifyDueBills } from './lib/notify'
+import { icon } from './ui/icons'
+import { useUI, type Tab } from './ui/useUI'
+import { Home } from './screens/Home'
+import { Movs } from './screens/Movs'
+import { Plan } from './screens/Plan'
+import { Hogar } from './screens/Hogar'
+import { Onboarding } from './screens/Onboarding'
+import { Sheets } from './screens/Sheets'
+
+const TABS: { id: Tab; label: string; icon: string }[] = [
+  { id: 'inicio', label: 'Inicio', icon: 'LayoutDashboard' },
+  { id: 'movs', label: 'Movimientos', icon: 'Receipt' },
+  { id: 'plan', label: 'Plan', icon: 'Target' },
+  { id: 'hogar', label: 'Hogar', icon: 'House' },
+]
+const THEME_COLOR = { normal: '#5b4bff', ajuste: '#f97316', supervivencia: '#c81e4b' }
+
+export default function App() {
+  const s = useStore()
+  const { tab, go, open } = useUI()
+  const mode = getMode(pickData(s))
+  const theme = s.settings.theme
+
+  useEffect(() => {
+    const mq = matchMedia('(prefers-color-scheme: dark)')
+    const apply = () => {
+      document.documentElement.dataset.theme = theme === 'auto' ? (mq.matches ? 'dark' : 'light') : theme
+    }
+    apply()
+    mq.addEventListener('change', apply)
+    return () => mq.removeEventListener('change', apply)
+  }, [theme])
+  useEffect(() => {
+    document.documentElement.dataset.mode = mode
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', THEME_COLOR[mode])
+  }, [mode])
+  useEffect(() => {
+    if (!s.settings.onboarded) return
+    void notifyDueBills(pickData(useStore.getState()))
+    if (new URLSearchParams(location.search).has('add')) open({ k: 'tx' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.settings.onboarded])
+
+  if (!s.settings.onboarded) return <Onboarding />
+
+  const Screen = { inicio: Home, movs: Movs, plan: Plan, hogar: Hogar }[tab]
+  const NavBtn = ({ t, side }: { t: (typeof TABS)[number]; side?: boolean }) => {
+    const I = icon(t.icon)
+    const on = tab === t.id
+    return (
+      <button onClick={() => go(t.id)} aria-current={on ? 'page' : undefined} className={side ? `relative flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-bold ${on ? 'text-accent' : 'text-mute'}` : `relative flex flex-1 flex-col items-center gap-0.5 py-2 text-[10px] font-bold ${on ? 'text-accent' : 'text-mute'}`}>
+        {on && <motion.span layoutId={side ? 'side' : 'nav'} className={side ? 'absolute inset-0 rounded-2xl bg-card2' : 'absolute top-0 h-1 w-8 rounded-full bg-accent'} transition={{ type: 'spring', stiffness: 500, damping: 36 }} />}
+        <motion.span className="relative" animate={{ y: on && !side ? -1 : 0, scale: on ? 1.12 : 1 }}>
+          <I size={22} strokeWidth={on ? 2.5 : 2} />
+        </motion.span>
+        <span className="relative">{t.label}</span>
+      </button>
+    )
+  }
+
+  return (
+    <div className="lg:flex">
+      {/* Escritorio: barra lateral */}
+      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-1 border-r border-line bg-card p-4 lg:flex">
+        <div className="mb-6 flex items-center gap-2.5 px-2">
+          <img src="/favicon.svg" alt="" className="size-10 rounded-xl" />
+          <span className="grad-text font-display text-2xl font-bold">Nido</span>
+        </div>
+        {TABS.map((t) => <NavBtn key={t.id} t={t} side />)}
+        <motion.button whileTap={{ scale: 0.96 }} onClick={() => open({ k: 'tx' })} className="grad mt-4 flex items-center justify-center gap-2 rounded-2xl py-3.5 font-bold text-white shadow-lg">
+          <Plus size={20} strokeWidth={2.8} /> Nuevo movimiento
+        </motion.button>
+      </aside>
+
+      <main className="min-w-0 flex-1 pb-28 lg:p-6 lg:pb-10">
+        <div className="mx-auto lg:max-w-5xl">
+          <AnimatePresence mode="wait">
+            <motion.div key={tab} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
+              <Screen />
+            </motion.div>
+          </AnimatePresence>
+        </div>
+      </main>
+
+      {/* Móvil: barra inferior con + al centro */}
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-card/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden">
+        <div className="mx-auto flex max-w-xl items-center px-2">
+          <NavBtn t={TABS[0]} />
+          <NavBtn t={TABS[1]} />
+          <div className="flex flex-1 justify-center">
+            <motion.button aria-label="Nuevo movimiento" whileTap={{ scale: 0.88, rotate: 90 }} onClick={() => open({ k: 'tx' })} className="grad pulse-ring -mt-7 grid size-16 place-items-center rounded-full text-white shadow-xl ring-4 ring-bg">
+              <Plus size={30} strokeWidth={2.8} />
+            </motion.button>
+          </div>
+          <NavBtn t={TABS[2]} />
+          <NavBtn t={TABS[3]} />
+        </div>
+      </nav>
+      <Sheets />
+    </div>
+  )
+}
