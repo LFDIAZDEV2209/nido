@@ -18,7 +18,7 @@ export function Setup() {
     { id: 'ahorros', icon: 'PiggyBank', title: 'Lo que ya tienen ahorrado', hint: 'Plan → Metas → Mover → «Ya lo tenía ahorrado»', done: s.goals.some((g) => g.contributions.length > 0), act: () => go('plan', 'metas') },
     { id: 'fijos', icon: 'CalendarClock', title: 'Gastos fijos del mes', hint: 'Arriendo, servicios, internet, celular…', done: s.bills.length > 0, act: () => go('plan', 'fijos') },
     { id: 'deudas', icon: 'Landmark', title: 'Deudas y sus cuotas', hint: 'Saldo, cuota y cuándo se paga', done: s.debts.length > 0, act: () => go('plan', 'deudas') },
-    { id: 'pagado', icon: 'Receipt', title: 'Lo que ya pagaron este mes', hint: 'Anoten lo ya gastado para que «Libre» sea real', done: s.txs.some((t) => monthKey(t.date) === thisMonth()), act: () => open({ k: 'tx' }) },
+    { id: 'pagado', icon: 'Receipt', title: 'Lo que ya pagaron este mes', hint: 'Anoten lo ya gastado para que «Libre» sea real', done: s.txs.some((t) => t.type === 'expense' && monthKey(t.date) === thisMonth()) || s.debts.some((x) => x.paidBefore?.includes(thisMonth())), act: () => open({ k: 'tx' }) },
     { id: 'presupuesto', icon: 'Target', title: 'Ajustar el presupuesto', hint: 'Hoy son porcentajes genéricos: pongan sus valores', done: seen.includes('presupuesto'), act: () => go('plan', 'presupuesto') },
   ]
   const left = steps.filter((x) => !x.done).length

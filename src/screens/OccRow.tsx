@@ -10,6 +10,7 @@ import { useUI } from '../ui/useUI'
 const COLOR = { pagado: 'var(--good)', vencido: 'var(--bad)', pronto: 'var(--warn)', programado: 'var(--mute)', omitido: 'var(--mute)' }
 
 export function occLabel(o: Occ) {
+  if (o.before) return 'Pagada antes de empezar en Nido'
   if (o.state === 'pagado') return o.tx?.auto ? 'Pagado · registro automático' : 'Pagado'
   if (o.state === 'omitido') return 'Omitido · no se registró'
   if (o.flexible) return `Pendiente de ${monthLabel(o.period, true).toLowerCase()} · sin fecha estricta`

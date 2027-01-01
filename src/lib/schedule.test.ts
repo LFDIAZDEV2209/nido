@@ -169,3 +169,15 @@ describe('alternancia y fecha flexible', () => {
     expect(occurrences(paid, '2027-02', '2027-02-01').filter(isPending).map((o) => o.period)).toEqual(['2027-02'])
   })
 })
+
+describe('cuota pagada antes de usar Nido', () => {
+  it('cuenta como pagada sin movimiento, no se registra sola y suma a las cuotas pagadas', () => {
+    const d = data([debt({ auto: true, installments: 3, paidBefore: ['2027-01'] })])
+    const jan = occurrences(d, '2027-01', '2027-01-20')
+    expect(jan.map((o) => [o.state, o.before, o.tx])).toEqual([['pagado', true, undefined]])
+    expect(jan.filter(isPending)).toEqual([])
+    expect(duePostings(d, '2027-01-20')).toEqual([])
+    expect(duePostings(d, '2027-02-20').map((t) => t.period)).toEqual(['2027-02'])
+    expect(debtCurrent(d, d.debts[0], '2027-02-03')!.period).toBe('2027-02')
+  })
+})

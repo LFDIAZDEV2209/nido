@@ -69,10 +69,12 @@ export function summary(d: Data, mk: string, view: View = 'all'): MonthSummary {
   let income = 0
   let incomeIsPlanned = false
   for (const id of ids) {
-    const real = txs.filter((t) => t.type === 'income' && t.paidBy === id).reduce((s, t) => s + t.amount, 0)
-    if (real > 0) income += real
+    const mine = txs.filter((t) => t.type === 'income' && t.paidBy === id)
+    const real = mine.reduce((s, t) => s + t.amount, 0)
+    // Con saldo inicial, el mes arranca de lo que de verdad había. Si no, del ingreso habitual más los extras anotados.
+    if (mine.some((t) => t.opening)) income += real
     else {
-      income += effIncome(d.members[id])
+      income += effIncome(d.members[id]) + real
       incomeIsPlanned = true
     }
   }

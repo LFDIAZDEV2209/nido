@@ -13,6 +13,8 @@ import { dayLabel, today } from '../lib/format'
 import { DEBT_KINDS } from './Sheets'
 import { occLabel } from './OccRow'
 
+const daysTo = (iso: string) => Math.round((new Date(iso + 'T00:00:00').getTime() - new Date(today() + 'T00:00:00').getTime()) / 86_400_000)
+
 export function Plan() {
   const s = useStore()
   const { planTab, go, open } = useUI()
@@ -240,7 +242,8 @@ export function Plan() {
               {s.goals.map((g, i) => {
                 const saved = goalSaved(g)
                 const I = icon(g.icon)
-                const paused = mode === 'supervivencia' || (mode === 'ajuste' && !g.emergency)
+                // una meta con fecha es un compromiso: no se pausa sola
+                const paused = !g.deadline && (mode === 'supervivencia' || (mode === 'ajuste' && !g.emergency))
                 return (
                   <Rise key={g.id} i={i}>
                     <div className="card relative overflow-hidden p-4">
@@ -253,6 +256,7 @@ export function Plan() {
                           <p className="truncate font-display font-bold">{g.name}</p>
                           <Amount value={saved} className="text-xl font-bold" />
                           <p className="text-xs text-mute">de {fmt(g.target, true)} · {g.target > 0 ? Math.round((saved / g.target) * 100) : 0} %</p>
+                          {g.deadline && <p className="text-xs font-semibold text-accent">{dayLabel(g.deadline)} · {daysTo(g.deadline) >= 0 ? `faltan ${daysTo(g.deadline)} días` : 'fecha cumplida'}</p>}
                         </div>
                       </button>
                       <div className="mt-3 flex items-center gap-2">

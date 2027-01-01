@@ -236,6 +236,7 @@ function GoalForm({ goal }: { goal?: import('../types').Goal }) {
   const [ic, setIc] = useState(goal?.icon ?? 'Target')
   const [color, setColor] = useState(goal?.color ?? COLORS[2])
   const [emergency, setEmergency] = useState(goal?.emergency ?? false)
+  const [deadline, setDeadline] = useState(goal?.deadline ?? '')
   return (
     <>
       <Field label="Nombre">
@@ -243,6 +244,9 @@ function GoalForm({ goal }: { goal?: import('../types').Goal }) {
       </Field>
       <Field label="Meta">
         <MoneyInput value={target} onChange={setTarget} />
+      </Field>
+      <Field label="¿Para cuándo? · opcional">
+        <input type="date" aria-label="Fecha de la meta" className="field" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
       </Field>
       <Field label="Ícono">
         <IconGrid icons={GOAL_ICONS} value={ic} onChange={setIc} color={color} />
@@ -254,7 +258,7 @@ function GoalForm({ goal }: { goal?: import('../types').Goal }) {
         <input type="checkbox" className="size-5 accent-[var(--accent)]" checked={emergency} onChange={(e) => setEmergency(e.target.checked)} />
         Es fondo de emergencia (colchón si falta un ingreso)
       </label>
-      <SaveRow disabled={!name.trim() || target <= 0} onSave={() => (s.saveGoal({ id: goal?.id, name: name.trim(), target, icon: ic, color, emergency }), close())} onDelete={goal ? () => (s.deleteGoal(goal.id), close()) : undefined} />
+      <SaveRow disabled={!name.trim() || target <= 0} onSave={() => (s.saveGoal({ id: goal?.id, name: name.trim(), target, icon: ic, color, emergency, deadline: deadline || undefined }), close())} onDelete={goal ? () => (s.deleteGoal(goal.id), close()) : undefined} />
     </>
   )
 }

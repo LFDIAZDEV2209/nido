@@ -45,6 +45,8 @@ export interface Tx {
   period?: string
   /** lo registró Nido solo en la fecha programada (débito automático o libranza) */
   auto?: boolean
+  /** saldo con el que esa persona arranca el mes: reemplaza al ingreso habitual de ese mes */
+  opening?: boolean
   createdAt: number
 }
 
@@ -84,6 +86,8 @@ export interface Debt {
   startMonth: string
   /** se descuenta sola: Nido registra el pago en la fecha */
   auto?: boolean
+  /** cuotas pagadas antes de usar Nido: cuentan como pagadas, sin movimiento ni descuento */
+  paidBefore?: string[]
   /** cuotas automáticas que ustedes borraron: no se vuelven a registrar solas */
   skipped?: string[]
   closed?: boolean
@@ -114,6 +118,8 @@ export interface Goal {
   icon: string
   color: string
   target: number
+  /** fecha para la que se necesita (AAAA-MM-DD) */
+  deadline?: string
   emergency?: boolean
   contributions: Contribution[]
 }

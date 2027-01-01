@@ -25,6 +25,8 @@ export interface Occ {
   /** primer día de la ventana de pago, si la hay */
   from?: string
   flexible?: boolean
+  /** pagada antes de usar Nido: sin movimiento */
+  before?: boolean
   categoryId: string
   scope: Scope
   payer: MemberId
@@ -48,7 +50,8 @@ export const debtAmount = (debt: Debt, period: string): number | null =>
   debt.amounts?.[period] ?? (debt.alternate ? debt.alternate[Math.abs(monthsBetween(debt.startMonth, period)) % 2] : debt.variable ? null : debt.payment)
 
 export const debtTx = (d: Data, debtId: string, period: string) => d.txs.find((t) => t.debtId === debtId && t.period === period)
-export const debtPaidCount = (d: Data, debtId: string) => new Set(d.txs.filter((t) => t.debtId === debtId && t.period).map((t) => t.period)).size
+export const debtPaidCount = (d: Data, debtId: string) =>
+  new Set([...d.txs.filter((t) => t.debtId === debtId && t.period).map((t) => t.period), ...(d.debts?.find((x) => x.id === debtId)?.paidBefore ?? [])]).size
 export const debtDone = (d: Data, debt: Debt) => !!debt.closed || (debt.installments != null && debtPaidCount(d, debt.id) >= debt.installments)
 
 /** Meses con cuota programada, desde la primera hasta `until`, sin pasar del número de cuotas. */
@@ -61,6 +64,7 @@ export function debtPeriods(debt: Debt, until: string): string[] {
 
 function debtOcc(d: Data, debt: Debt, period: string, todayIso: string): Occ {
   const tx = debtTx(d, debt.id, period)
+  const before = !!debt.paidBefore?.includes(period)
   const due = dueDate(period, debt.dueDay)
   const days = daysBetween(todayIso, due)
   const from = debt.payFrom && debt.payFrom < debt.dueDay ? dueDate(period, debt.payFrom) : undefined
@@ -73,11 +77,12 @@ function debtOcc(d: Data, debt: Debt, period: string, todayIso: string): Occ {
     due,
     days,
     // sin fecha estricta: pendiente hasta que se pague, nunca vencida
-    state: debt.flexible && !tx ? 'programado' : stateOf(!!tx, !!debt.skipped?.includes(period), days, !!from && todayIso >= from),
+    state: before ? 'pagado' : debt.flexible && !tx ? 'programado' : stateOf(!!tx, !!debt.skipped?.includes(period), days, !!from && todayIso >= from),
     from,
     tx,
     auto: !!debt.auto && !debt.variable && !debt.flexible,
     flexible: !!debt.flexible,
+    before,
     categoryId: DEBT_CATEGORY,
     scope: debt.owner,
     payer: debt.payer,
@@ -107,7 +112,7 @@ export function occurrences(d: Data, mk: string, todayIso: string): Occ[] {
     const done = debtDone(d, debt)
     for (const o of debtOccs(d, debt, mk, todayIso)) {
       const late = isNow && o.period < mk && isPending(o) // cuotas de meses anteriores aún sin pagar
-      if ((o.period === mk || late) && (o.tx || !done)) out.push(o)
+      if ((o.period === mk || late) && (o.tx || o.before || !done)) out.push(o)
     }
   }
   return out.sort((x, y) => Number(x.state === 'pagado') - Number(y.state === 'pagado') || (x.due < y.due ? -1 : 1))
@@ -123,7 +128,7 @@ export function duePostings(d: Data, todayIso: string): Tx[] {
   for (const debt of d.debts ?? []) {
     if (!debt.auto || debt.variable || debt.flexible || debtDone(d, debt)) continue
     for (const o of debtOccs(d, debt, monthKey(todayIso), todayIso)) {
-      if (o.tx || o.state === 'omitido' || o.due > todayIso || !o.amount) continue
+      if (o.tx || o.before || o.state === 'omitido' || o.due > todayIso || !o.amount) continue
       out.push(buildDebtTx(d, debt, o.period, o.amount, o.due, true))
     }
   }
