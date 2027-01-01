@@ -59,6 +59,17 @@ export default function App() {
     const apply = startUpdates(() => !useUI.getState().sheet, () => setUpdating(true))
     return useUI.subscribe((u) => !u.sheet && apply())
   }, [])
+  // título fijo arriba al desplazarse, como en una app nativa: siempre se sabe en qué pantalla se está
+  const [scrolled, setScrolled] = useState(false)
+  useEffect(() => {
+    const on = () => setScrolled(scrollY > 150)
+    addEventListener('scroll', on, { passive: true })
+    return () => removeEventListener('scroll', on)
+  }, [])
+  const sheetOpen = useUI((u) => !!u.sheet)
+  useEffect(() => {
+    document.body.classList.toggle('sheet-open', sheetOpen)
+  }, [sheetOpen])
   const needsWho = useCloud((c) => c.needsWho)
   useEffect(() => {
     if (!new URLSearchParams(location.search).has('scenario')) startSync()
@@ -104,7 +115,15 @@ export default function App() {
         </motion.button>
       </aside>
 
-      <main className="min-w-0 flex-1 pb-28 lg:p-6 lg:pb-10">
+      <AnimatePresence>
+        {scrolled && (
+          <motion.div initial={{ y: -70, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -70, opacity: 0 }} transition={{ type: 'spring', stiffness: 400, damping: 36 }} className="grad fixed inset-x-0 top-0 z-30 flex items-center justify-between px-5 pt-[calc(env(safe-area-inset-top)+0.5rem)] pb-2.5 text-white shadow-lg lg:hidden">
+            <span className="font-display text-lg font-bold">{TABS.find((t) => t.id === tab)?.label}</span>
+            <button onClick={() => scrollTo({ top: 0, behavior: 'smooth' })} className="rounded-full bg-white/20 px-3 py-1 text-xs font-bold">Arriba</button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <main className="min-w-0 flex-1 pb-[calc(7rem+env(safe-area-inset-bottom))] lg:p-6 lg:pb-10">
         <div className="mx-auto lg:max-w-5xl">
           <AnimatePresence mode="wait">
             <motion.div key={tab} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
@@ -115,7 +134,7 @@ export default function App() {
       </main>
 
       {/* Móvil: barra inferior con + al centro */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-card/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden">
+      <nav className="tabbar fixed inset-x-0 bottom-0 z-40 border-t border-line bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden">
         <div className="mx-auto flex max-w-xl items-center px-2">
           <NavBtn t={TABS[0]} />
           <NavBtn t={TABS[1]} />

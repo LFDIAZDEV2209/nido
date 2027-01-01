@@ -5,7 +5,7 @@
  */
 import type { Data, MemberId, Tx } from '../src/types'
 import { balance, getMode, MODE_INFO, shareA, summary } from '../src/lib/finance'
-import { money, monthLabel, uid } from '../src/lib/format'
+import { addMonths, money, monthLabel, uid } from '../src/lib/format'
 import { buildDebtTx, isPending, occurrences, type Occ } from '../src/lib/schedule'
 
 export interface Write {
@@ -95,18 +95,36 @@ export function pendingOf(ctx: Ctx): Occ[] {
 }
 const occLine = (d: Data, o: Occ) => `${o.name} · ${o.amount == null ? 'valor por definir' : (o.confirm ? '≈ ' : '') + fmt(d)(o.amount)}${o.flexible ? '' : ` · ${o.state === 'vencido' ? 'vencido' : `hasta el ${Number(o.due.slice(8))}`}`}`
 
-/** Lo que esa persona no debería olvidar hoy: pagos suyos vencidos o que vencen en 3 días o menos. */
+/**
+ * Lo que esa persona no debería olvidar hoy:
+ *  - pagos suyos vencidos o que vencen en 3 días o menos;
+ *  - pagos sin valor definido que vencen en 7 días o menos (p. ej. el mínimo de una tarjeta);
+ *  - el primer día del mes, deudas cuyo saldo no se actualiza hace más de 30 días.
+ */
 export function reminders(ctx: Ctx): Result | null {
-  const due = pendingOf(ctx).filter((o) => o.payer === ctx.me && !o.flexible && (o.state === 'vencido' || (o.state === 'pronto' && o.days <= 3)))
-  if (!due.length) return null
-  const when = (o: Occ) => (o.state === 'vencido' ? `venció hace ${-o.days} d` : o.days === 0 ? 'vence HOY' : o.days === 1 ? 'vence mañana' : `vence en ${o.days} días`)
-  const f = fmt(ctx.data)
+  const d = ctx.data
+  // a fin de mes también se mira lo que vence en los primeros días del mes siguiente
+  const next = occurrences(d, addMonths(ctx.today.slice(0, 7), 1), ctx.today).filter((o) => isPending(o) && o.days <= 7)
+  const seen = new Set<string>()
+  const mine = [...pendingOf(ctx), ...next].filter((o) => o.payer === ctx.me && !o.flexible && !seen.has(o.kind + o.refId + o.period) && !!seen.add(o.kind + o.refId + o.period))
+  const due = mine.filter((o) => o.amount != null && (o.state === 'vencido' || (o.state === 'pronto' && o.days <= 3)))
+  const noValue = mine.filter((o) => o.amount == null && o.days <= 7)
+  const stale = ctx.today.endsWith('-01') ? d.debts.filter((x) => !x.closed && x.payer === ctx.me && daysSince(x.balanceAt, ctx.today) > 30) : []
+  if (!due.length && !noValue.length && !stale.length) return null
+  const when = (o: Occ) => (o.days < 0 ? `venció hace ${-o.days} d` : o.days === 0 ? 'vence HOY' : o.days === 1 ? 'vence mañana' : `vence en ${o.days} días`)
+  const f = fmt(d)
+  const parts: string[] = []
+  if (due.length) parts.push('⏰ Para que no se te pase:\n' + due.map((o) => `• ${o.name} · ${(o.confirm ? '≈ ' : '') + f(o.amount!)} · ${when(o)}`).join('\n'))
+  if (noValue.length) parts.push('❓ Falta el valor de:\n' + noValue.map((o) => `• ${o.name} · ${when(o)}`).join('\n') + '\nCuando lo sepas, ponlo en Nido (Plan → Deudas) o dime «pagué … y el valor» al pagarlo.')
+  if (stale.length) parts.push('🔄 Empieza el mes: actualiza el saldo de\n' + stale.map((x) => `• ${x.name} (último dato: ${x.balanceAt})`).join('\n'))
+  const payable = [...due, ...noValue]
   return {
-    text: '⏰ Para que no se te pase:\n' + due.map((o) => `• ${o.name} · ${o.amount == null ? 'valor por definir' : (o.confirm ? '≈ ' : '') + f(o.amount)} · ${when(o)}`).join('\n') + '\n\nCuando lo pagues, toca el botón.',
-    buttons: due.slice(0, 8).map((o) => [{ text: `✓ Ya pagué ${o.name}`, data: `p:${o.kind === 'bill' ? 'b' : 'd'}:${o.refId}:${o.period}` }]),
+    text: parts.join('\n\n') + (payable.length ? '\n\nCuando lo pagues, toca el botón.' : ''),
+    buttons: payable.length ? payable.slice(0, 8).map((o) => [{ text: `✓ Ya pagué ${o.name}`, data: `p:${o.kind === 'bill' ? 'b' : 'd'}:${o.refId}:${o.period}` }]) : undefined,
     writes: [],
   }
 }
+const daysSince = (from: string, to: string) => Math.round((new Date(to + 'T00:00:00').getTime() - new Date(from + 'T00:00:00').getTime()) / 86_400_000)
 
 export function summaryText(ctx: Ctx): string {
   const { data: d, today } = ctx

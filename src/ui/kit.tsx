@@ -1,4 +1,4 @@
-import { AnimatePresence, animate, motion, useMotionValue, useTransform } from 'motion/react'
+import { AnimatePresence, animate, motion, useDragControls, useMotionValue, useTransform } from 'motion/react'
 import { X } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
 import { useStore } from '../store'
@@ -109,6 +109,7 @@ export function Btn({ children, onClick, kind = 'primary', disabled, className =
 }
 
 export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode }) {
+  const drag = useDragControls()
   useEffect(() => {
     if (!open) return
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
@@ -128,7 +129,15 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: '100%', opacity: 0 }}
             transition={{ type: 'spring', stiffness: 380, damping: 36 }}
+            drag="y"
+            dragControls={drag}
+            dragListener={false}
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0, bottom: 0.7 }}
+            onDragEnd={(_, info) => (info.offset.y > 110 || info.velocity.y > 600) && onClose()}
           >
+            {/* la cabecera es el asa: arrastrarla hacia abajo cierra la hoja */}
+            <div onPointerDown={(e) => drag.start(e)} className="touch-none">
             <div className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-line sm:hidden" />
             <div className="flex items-center justify-between px-5 pt-4 pb-2">
               <h2 className="font-display text-xl font-bold">{title}</h2>
@@ -136,7 +145,8 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
                 <X size={18} />
               </button>
             </div>
-            <div className="no-scrollbar overflow-y-auto px-5 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))]">{children}</div>
+            </div>
+            <div className="no-scrollbar overscroll-contain overflow-y-auto px-5 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))]">{children}</div>
           </motion.div>
         </div>
       )}

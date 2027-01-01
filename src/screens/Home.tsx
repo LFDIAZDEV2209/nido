@@ -51,7 +51,7 @@ export function Home() {
   return (
     <div>
       {/* ───── Héroe ───── */}
-      <header className="hero rounded-b-[2.5rem] px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-8 text-white lg:rounded-[2.5rem]">
+      <header className="hero rounded-b-[2.5rem] px-5 pt-[calc(env(safe-area-inset-top)+1rem)] pb-8 text-white lg:rounded-[2.5rem]">
         <HeroBg />
         <div className="mx-auto max-w-xl">
           <div className="flex items-center justify-between">

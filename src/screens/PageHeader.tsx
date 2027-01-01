@@ -6,7 +6,7 @@ import { icon } from '../ui/icons'
 export function PageHeader({ iconName, title, right, children }: { iconName: string; title: string; right?: ReactNode; children?: ReactNode }) {
   const I = icon(iconName)
   return (
-    <header className="hero rounded-b-[2.5rem] px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-6 text-white lg:rounded-[2.5rem]">
+    <header className="hero rounded-b-[2.5rem] px-5 pt-[calc(env(safe-area-inset-top)+1rem)] pb-6 text-white lg:rounded-[2.5rem]">
       <HeroBg />
       <div className="mx-auto max-w-xl lg:max-w-3xl">
         <div className="flex items-center justify-between">

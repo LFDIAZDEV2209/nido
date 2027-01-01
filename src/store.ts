@@ -160,4 +160,7 @@ export const useStore = scenario
       }),
     )
 
+// Solo en modo de escenarios (pruebas): permite inyectar datos extremos para auditar el diseño.
+if (scenario) (window as unknown as { __nido: typeof useStore }).__nido = useStore
+
 export const pickData = (s: Store): Data => ({ members: s.members, categories: s.categories, txs: s.txs, bills: s.bills, goals: s.goals, debts: s.debts ?? [], settings: s.settings })

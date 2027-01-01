@@ -81,6 +81,19 @@ body,
 #root {
   height: 100%;
 }
+html {
+  /* mismo fondo que la app: sin franjas de otro color al rebotar o bajo las barras del sistema */
+  background: var(--bg);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+html,
+body {
+  /* red de seguridad: nada puede ensanchar la página */
+  overflow-x: hidden;
+  overflow-x: clip;
+  max-width: 100%;
+}
 body {
   margin: 0;
   background: var(--bg);
@@ -90,8 +103,41 @@ body {
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
   transition: background 0.4s;
+  touch-action: manipulation; /* sin zoom por doble toque */
+  -webkit-touch-callout: none;
+}
+/* Se comporta como app: los controles no se seleccionan como texto */
+button,
+nav,
+header,
+label,
+summary {
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* …pero en los campos sí se puede escribir y seleccionar (en iPhone, sin esto dejan de responder) */
+input,
+textarea,
+select {
+  -webkit-user-select: text;
+  user-select: text;
+}
+body.sheet-open {
+  overflow: hidden; /* el fondo no se mueve mientras hay una hoja abierta */
 }
 @layer base {
+  /* iPhone amplía la pantalla al enfocar un campo con letra menor a 16 px: se evita aquí */
+  input,
+  select,
+  textarea {
+    font-size: max(16px, 1em);
+  }
+  input[type='date'] {
+    min-width: 0;
+    max-width: 100%;
+    -webkit-appearance: none;
+    appearance: none;
+  }
   button {
     cursor: pointer;
   }
@@ -146,10 +192,28 @@ body {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+/* En pantallas táctiles el contorno de foco quedaba pegado tras tocar (una línea de color bajo la barra) */
+@media (pointer: coarse) {
+  button:focus-visible,
+  a:focus-visible {
+    outline: none;
+  }
+}
+/* La barra inferior se prolonga por debajo del borde: cubre cualquier franja del sistema */
+.tabbar::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 120px;
+  background: var(--card);
+}
 
 /* ───── Héroe: malla de color viva ───── */
 .hero {
   position: relative;
+  overflow: hidden;
   overflow: clip;
   isolation: isolate;
   background: linear-gradient(135deg, var(--g1), var(--g2) 55%, var(--g3));

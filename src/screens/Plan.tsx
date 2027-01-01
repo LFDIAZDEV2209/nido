@@ -239,7 +239,7 @@ export function Plan() {
           (s.goals.length === 0 ? (
             <div className="card"><Empty iconName="PiggyBank" title="Sin metas aún" hint="Empiecen por el fondo de emergencia" action={<Btn iconName="Plus" onClick={add}>Crear meta</Btn>} /></div>
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
               {s.goals.map((g, i) => {
                 const saved = goalSaved(g)
                 const I = icon(g.icon)

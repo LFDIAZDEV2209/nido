@@ -151,3 +151,32 @@ describe('recordatorios', () => {
   it('lo que no tiene día fijo no molesta', () => expect(at('2027-01-31')!.text).not.toContain('Spotify'))
   it('trae un botón por pago para marcarlo', () => expect(at('2027-01-10')!.buttons![0][0].data).toBe('p:b:b1:2027-01'))
 })
+
+describe('recordatorios de lo que falta', () => {
+  const nu = (): Data => {
+    const d = data()
+    d.debts = [{ id: 'nu', name: 'Nu', kind: 'tarjeta', owner: 'b', payer: 'a', balance: 892228, balanceAt: '2027-01-01', initialBalance: 892228, payment: 0, variable: true, dueDay: 5, startMonth: '2027-02' }]
+    return d
+  }
+  const at = (today: string, me: 'a' | 'b' = 'a') => reminders({ data: nu(), me, today })
+  it('no molesta antes de tiempo', () => expect(at('2027-01-20')).toBeNull())
+  it('avisa 7 días antes que falta el valor, y solo a quien paga', () => {
+    expect(at('2027-01-29')!.text).toContain('Falta el valor')
+    expect(at('2027-01-29')!.text).toContain('Nu · vence en 7 días')
+    expect(at('2027-01-29', 'b')).toBeNull()
+  })
+  it('sigue avisando si se vence sin valor', () => expect(at('2027-02-07')!.text).toContain('venció hace 2 d'))
+  it('con el valor definido pasa a ser un recordatorio normal', () => {
+    const d = nu()
+    d.debts[0].amounts = { '2027-02': 120000 }
+    const r = reminders({ data: d, me: 'a', today: '2027-02-03' })!
+    expect(r.text).toContain('Para que no se te pase')
+    expect(r.text).not.toContain('Falta el valor')
+  })
+  it('el día 1 pide actualizar saldos viejos', () => {
+    const r = at('2027-03-01')!
+    expect(r.text).toContain('actualiza el saldo')
+    expect(r.text).toContain('Nu (último dato: 2027-01-01)')
+    expect(at('2027-03-02')?.text ?? '').not.toContain('actualiza el saldo')
+  })
+})
