@@ -3,6 +3,7 @@ import { pickData, useStore } from '../store'
 import type { Bill, Category, Data, Debt, Goal, Member, MemberId, Tx } from '../types'
 import { CloudError, getSession, signOut } from './auth'
 import { SCHEMA, bumpVersion, getMeta, putMany, queryAll } from './db'
+import { whoAmI } from '../lib/who'
 
 type Flat = Record<string, string>
 const STATE = 'nido-sync'
@@ -103,7 +104,6 @@ async function cycle() {
       base = useCloud ? local : remote
     } else {
       base = remoteHas ? local : {} // nube vacía: sube todo lo de este dispositivo
-      if (remoteHas && !localHas) useCloud.setState({ needsWho: true })
     }
   }
   const take: Record<string, string | null> = {}
@@ -137,6 +137,18 @@ async function cycle() {
   localStorage.setItem(STATE, JSON.stringify({ base: newBase, v: vOut }))
 }
 
+/** Tras sincronizar: fija de quién es este dispositivo según el correo, o lo pregunta si no se puede saber. */
+function resolveWho() {
+  const email = getSession()?.email
+  const s = useStore.getState()
+  if (!email || !s.settings.onboarded || s.settings.demo) return
+  const r = whoAmI(s.members, email)
+  if (!r.me) return void useCloud.setState({ needsWho: true })
+  if (s.settings.me !== r.me) s.setSettings({ me: r.me })
+  if (r.claim) s.setMember(r.me, { email })
+  if (useCloud.getState().needsWho) useCloud.setState({ needsWho: false })
+}
+
 export async function syncNow() {
   if (!getSession()) return
   if (running) {
@@ -148,6 +160,7 @@ export async function syncNow() {
   try {
     await cycle()
     useCloud.setState({ status: 'ok', lastSync: Date.now() })
+    resolveWho()
   } catch (e) {
     if (e instanceof CloudError && e.code === 'NotAuthorizedException') disconnect()
     else if (e instanceof CloudError && e.code === 'NeedsUpdate') {

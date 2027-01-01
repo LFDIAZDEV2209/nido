@@ -11,6 +11,7 @@ import { icon } from '../ui/icons'
 import { useUI } from '../ui/useUI'
 import type { Priority } from '../types'
 import { useCloud } from '../cloud/sync'
+import { Setup } from './Setup'
 import { isPending, occurrences } from '../lib/schedule'
 import { today } from '../lib/format'
 import { OccRow, occKey, occPortion } from './OccRow'
@@ -132,6 +133,8 @@ export function Home() {
             <Btn kind="soft" onClick={() => s.reset()}>Salir del ejemplo</Btn>
           </div>
         )}
+
+        <Setup />
 
         {/* ───── Modo ───── */}
         {mode !== 'normal' && (

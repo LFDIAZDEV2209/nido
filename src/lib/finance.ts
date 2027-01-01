@@ -105,6 +105,9 @@ export function balance(d: Data): number {
   for (const t of d.txs) {
     if (t.type === 'expense' && t.scope === 'shared') {
       bal += t.paidBy === 'a' ? t.amount * (1 - t.shareA) : -t.amount * t.shareA
+    } else if (t.type === 'expense' && t.scope !== t.paidBy) {
+      // gasto personal que pagó el otro: su dueño se lo debe completo
+      bal += t.paidBy === 'a' ? t.amount : -t.amount
     } else if (t.type === 'settle') {
       bal += t.paidBy === 'a' ? t.amount : -t.amount
     }

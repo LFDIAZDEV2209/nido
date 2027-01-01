@@ -715,11 +715,12 @@ function LoginForm() {
 
 function WhoForm() {
   const s = useStore()
+  const cloudEmail = useCloud((c) => c.email)
   const close = useUI((u) => u.close)
   return (
     <div className="grid grid-cols-2 gap-3 pb-2">
       {(['a', 'b'] as MemberId[]).map((id) => (
-        <motion.button whileTap={{ scale: 0.95 }} key={id} onClick={() => (s.setSettings({ me: id }), useCloud.setState({ needsWho: false }), close())} className="flex flex-col items-center gap-2 rounded-3xl bg-card2 p-5">
+        <motion.button whileTap={{ scale: 0.95 }} key={id} onClick={() => (s.setSettings({ me: id }), cloudEmail && s.members[id].email !== cloudEmail && s.setMember(id, { email: cloudEmail }), useCloud.setState({ needsWho: false }), close())} className="flex flex-col items-center gap-2 rounded-3xl bg-card2 p-5">
           <Avatar emoji={s.members[id].emoji} size={72} />
           <span className="font-display text-lg font-bold">{s.members[id].name}</span>
         </motion.button>

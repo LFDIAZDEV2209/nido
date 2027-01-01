@@ -13,6 +13,8 @@ export interface Member {
   status: WorkStatus
   /** ingreso mensual mientras está sin trabajo (liquidación, subsidio…) */
   joblessIncome: number
+  /** correo con el que entra esta persona: así cada dispositivo sabe de quién es */
+  email?: string
 }
 
 export interface Category {
@@ -127,6 +129,9 @@ export interface Settings {
   notify: boolean
   /** datos de ejemplo: solo para explorar, nunca se sincronizan */
   demo?: boolean
+  /** guía de puesta en marcha: oculta, y pasos ya visitados */
+  setupHidden?: boolean
+  setupSeen?: string[]
 }
 
 export interface Data {
