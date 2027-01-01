@@ -4,6 +4,8 @@ import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
+  // sello de la versión, visible en Hogar → Ajustes para saber cuál está instalada
+  define: { __BUILD__: JSON.stringify(new Date().toLocaleString('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) },
   plugins: [
     react(),
     tailwindcss(),

@@ -13,6 +13,8 @@ import { useUI } from '../ui/useUI'
 import { PageHeader } from './PageHeader'
 import { disconnect, syncNow, useCloud } from '../cloud/sync'
 import { Assistants } from './Assistants'
+import { checkForUpdate } from '../lib/update'
+import { useState } from 'react'
 
 const STATUS: { value: WorkStatus; label: string; icon: string }[] = [
   { value: 'working', label: 'Empleo', icon: 'Briefcase' },
@@ -30,6 +32,7 @@ export function Hogar() {
   const bal = balance(d)
   const debtor: MemberId = bal >= 0 ? 'b' : 'a'
   const file = useRef<HTMLInputElement>(null)
+  const [checked, setChecked] = useState(false)
   const ModeIcon = icon(MODE_INFO[mode].icon)
   const cloud = useCloud()
   const CloudIcon = icon(!cloud.email || cloud.status === 'offline' || cloud.status === 'error' || cloud.status === 'update' ? 'CloudOff' : cloud.status === 'syncing' ? 'RefreshCw' : 'Cloud')
@@ -205,6 +208,10 @@ export function Hogar() {
               <Btn kind="soft" iconName="Download" onClick={exportData}>Copia</Btn>
               <Btn kind="soft" iconName="Upload" onClick={() => file.current?.click()}>Restaurar</Btn>
               <input ref={file} type="file" accept="application/json" hidden onChange={(e) => (importData(e.target.files?.[0]), (e.target.value = ''))} />
+            </div>
+            <div className="flex items-center justify-between gap-3 border-t border-line pt-4">
+              <p className="text-xs text-mute">Versión del {__BUILD__}<br />Se actualiza sola al abrir y cada 15 minutos.</p>
+              <Btn kind="soft" iconName="RefreshCw" className="!py-2" onClick={async () => { await checkForUpdate(); setChecked(true) }}>{checked ? 'Ya es la última' : 'Buscar'}</Btn>
             </div>
             <div className="flex flex-wrap gap-2 border-t border-line pt-4">
               <Btn kind="ghost" iconName="Sparkles" onClick={() => confirm(cloud.email ? 'Se cierra la sesión (la nube no se toca) y este dispositivo queda con datos de ejemplo. ¿Continuar?' : 'Se reemplazan los datos de este dispositivo por un ejemplo. ¿Continuar?') && (disconnect(), s.replace(demoData(s.settings.currency)))}>Cargar ejemplo</Btn>
