@@ -6,8 +6,8 @@ import { shareA } from './lib/finance'
 import { today, uid } from './lib/format'
 
 /**
- * Única puerta a los datos. Hoy guarda en el dispositivo (localStorage);
- * la sincronización en la nube se conecta aquí sin tocar las pantallas.
+ * Única puerta a los datos. Guarda en el dispositivo (localStorage);
+ * `cloud/sync.ts` observa este store y lo sincroniza con la nube.
  */
 interface Actions {
   replace: (d: Data) => void
@@ -50,7 +50,7 @@ const creator = (set: (fn: (s: Store) => Partial<Store>) => void, get: () => Sto
   saveTx: (t) =>
     set((s) => {
       const prev = t.id ? s.txs.find((x) => x.id === t.id) : undefined
-      const tx: Tx = { id: uid(), date: today(), createdAt: Date.now(), shareA: shareA(s), ...prev, ...t }
+      const tx: Tx = { date: today(), createdAt: Date.now(), shareA: shareA(s), ...prev, ...t, id: t.id ?? uid() }
       return { txs: upsert(s.txs, tx).sort((x, y) => (x.date === y.date ? y.createdAt - x.createdAt : x.date < y.date ? 1 : -1)) }
     }),
   deleteTx: (id) => set((s) => ({ txs: s.txs.filter((t) => t.id !== id) })),
@@ -58,7 +58,7 @@ const creator = (set: (fn: (s: Store) => Partial<Store>) => void, get: () => Sto
     set((s) => ({
       categories: c.id
         ? s.categories.map((x) => (x.id === c.id ? { ...x, ...c } : x))
-        : [...s.categories, { id: uid(), icon: 'Sparkles', color: '#6d5cff', priority: 'flexible', budget: 0, ...c }],
+        : [...s.categories, { icon: 'Sparkles', color: '#6d5cff', priority: 'flexible', budget: 0, order: Date.now(), ...c, id: uid() }],
     })),
   deleteCategory: (id) =>
     set((s) => ({
@@ -68,7 +68,7 @@ const creator = (set: (fn: (s: Store) => Partial<Store>) => void, get: () => Sto
     })),
   saveBill: (b) =>
     set((s) => ({
-      bills: upsert(s.bills, { id: uid(), dueDay: 1, categoryId: s.categories[0]?.id ?? '', scope: 'shared', payer: s.settings.me, ...s.bills.find((x) => x.id === b.id), ...b } as Bill),
+      bills: upsert(s.bills, { dueDay: 1, categoryId: s.categories[0]?.id ?? '', scope: 'shared', payer: s.settings.me, ...s.bills.find((x) => x.id === b.id), ...b, id: b.id ?? uid() } as Bill),
     })),
   deleteBill: (id) => set((s) => ({ bills: s.bills.filter((b) => b.id !== id) })),
   payBill: (id) => {
@@ -79,7 +79,7 @@ const creator = (set: (fn: (s: Store) => Partial<Store>) => void, get: () => Sto
     set((s) => ({
       goals: g.id
         ? s.goals.map((x) => (x.id === g.id ? { ...x, ...g } : x))
-        : [...s.goals, { id: uid(), icon: 'Target', color: '#00b894', contributions: [], ...g }],
+        : [...s.goals, { icon: 'Target', color: '#00b894', contributions: [], ...g, id: uid() }],
     })),
   deleteGoal: (id) => set((s) => ({ goals: s.goals.filter((g) => g.id !== id) })),
   contribute: (goalId, amount, memberId) =>
@@ -94,7 +94,12 @@ export const useStore = scenario
   : create<Store>()(
       persist(creator, {
         name: 'nido-v1',
-        version: 1,
+        version: 2,
+        migrate: (old) => {
+          const d = old as Data
+          const fix = <T extends { id: string }>(list: T[] = []) => list.map((x) => (x.id ? x : { ...x, id: uid() }))
+          return { ...d, txs: fix(d.txs), categories: fix(d.categories), bills: fix(d.bills), goals: fix(d.goals) }
+        },
         partialize: ({ members, categories, txs, bills, goals, settings }) => ({ members, categories, txs, bills, goals, settings }),
       }),
     )

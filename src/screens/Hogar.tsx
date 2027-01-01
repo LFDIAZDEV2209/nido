@@ -11,6 +11,7 @@ import { Amount, Avatar, Btn, Chips, Rise, SectionTitle, useMoney } from '../ui/
 import { icon } from '../ui/icons'
 import { useUI } from '../ui/useUI'
 import { PageHeader } from './PageHeader'
+import { disconnect, syncNow, useCloud } from '../cloud/sync'
 
 const STATUS: { value: WorkStatus; label: string; icon: string }[] = [
   { value: 'working', label: 'Empleo', icon: 'Briefcase' },
@@ -29,6 +30,8 @@ export function Hogar() {
   const debtor: MemberId = bal >= 0 ? 'b' : 'a'
   const file = useRef<HTMLInputElement>(null)
   const ModeIcon = icon(MODE_INFO[mode].icon)
+  const cloud = useCloud()
+  const CloudIcon = icon(!cloud.email || cloud.status === 'offline' || cloud.status === 'error' ? 'CloudOff' : cloud.status === 'syncing' ? 'RefreshCw' : 'Cloud')
 
   const exportData = () => {
     const a = document.createElement('a')
@@ -61,6 +64,27 @@ export function Hogar() {
       </PageHeader>
 
       <div className="mx-auto grid max-w-xl grid-cols-[minmax(0,1fr)] gap-4 px-4 pt-4 lg:max-w-3xl lg:px-0">
+        {/* ───── Nube ───── */}
+        <section className="card flex items-center gap-3 p-4">
+          <span className={`grid size-12 shrink-0 place-items-center rounded-2xl text-white ${cloud.email && cloud.status !== 'error' && cloud.status !== 'offline' ? 'grad' : 'bg-mute'}`}>
+            <CloudIcon size={22} className={cloud.status === 'syncing' ? 'animate-spin' : ''} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="font-display font-bold">
+              {!cloud.email ? 'Solo en este dispositivo' : cloud.status === 'offline' ? 'Sin conexión' : cloud.status === 'error' ? 'No se pudo sincronizar' : cloud.status === 'syncing' ? 'Sincronizando…' : 'Sincronizado'}
+            </p>
+            <p className="truncate text-xs text-mute">{cloud.email ?? 'Entren para verlo igual en todos sus dispositivos'}</p>
+          </div>
+          {cloud.email ? (
+            <>
+              <button aria-label="Sincronizar ahora" onClick={() => void syncNow()} className="grid size-10 place-items-center rounded-full bg-card2 text-accent">{(() => { const I = icon('RefreshCw'); return <I size={18} /> })()}</button>
+              <button aria-label="Salir" onClick={() => confirm('¿Salir? Los datos quedan en este dispositivo, pero dejan de sincronizarse.') && disconnect()} className="grid size-10 place-items-center rounded-full bg-card2 text-mute">{(() => { const I = icon('LogOut'); return <I size={18} /> })()}</button>
+            </>
+          ) : (
+            <Btn iconName="LogIn" onClick={() => open({ k: 'login' })}>Entrar</Btn>
+          )}
+        </section>
+
         {/* ───── Personas ───── */}
         <div className="grid gap-3 sm:grid-cols-2">
           {(['a', 'b'] as MemberId[]).map((id, i) => {

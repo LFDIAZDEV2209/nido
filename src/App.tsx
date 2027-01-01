@@ -12,6 +12,7 @@ import { Plan } from './screens/Plan'
 import { Hogar } from './screens/Hogar'
 import { Onboarding } from './screens/Onboarding'
 import { Sheets } from './screens/Sheets'
+import { startSync, useCloud } from './cloud/sync'
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'inicio', label: 'Inicio', icon: 'LayoutDashboard' },
@@ -47,7 +48,21 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.settings.onboarded])
 
-  if (!s.settings.onboarded) return <Onboarding />
+  const needsWho = useCloud((c) => c.needsWho)
+  useEffect(() => {
+    if (!new URLSearchParams(location.search).has('scenario')) startSync()
+  }, [])
+  useEffect(() => {
+    if (needsWho && s.settings.onboarded) open({ k: 'who' })
+  }, [needsWho, s.settings.onboarded, open])
+
+  if (!s.settings.onboarded)
+    return (
+      <>
+        <Onboarding />
+        <Sheets />
+      </>
+    )
 
   const Screen = { inicio: Home, movs: Movs, plan: Plan, hogar: Hogar }[tab]
   const NavBtn = ({ t, side }: { t: (typeof TABS)[number]; side?: boolean }) => {

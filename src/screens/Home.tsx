@@ -10,6 +10,7 @@ import { Coin, HeroBg, TiltCard } from '../ui/Hero3D'
 import { icon } from '../ui/icons'
 import { useUI } from '../ui/useUI'
 import type { Priority } from '../types'
+import { useCloud } from '../cloud/sync'
 
 const TONE = { bad: 'var(--bad)', warn: 'var(--warn)', good: 'var(--good)', info: 'var(--accent)' }
 const PCOLOR: Record<Priority, string> = { esencial: 'var(--s1)', flexible: 'var(--s2)', gusto: 'var(--s3)' }
@@ -23,7 +24,8 @@ export function Home() {
   const mk = thisMonth()
   const mode = getMode(d)
   const sm = summary(d, mk, view)
-  const al = alerts(d, mk, (n) => fmt(n, true))
+  const cloudEmail = useCloud((c) => c.email)
+  const al = [...(cloudEmail ? [] : [{ id: 'cloud', icon: 'CloudOff', tone: 'info' as const, text: 'Sin sincronizar', go: 'hogar' as const }]), ...alerts(d, mk, (n) => fmt(n, true))]
   const bills = billStatuses(d, mk).filter((b) => b.state !== 'paid').slice(0, 3)
   const bal = balance(d)
   const debtor = bal >= 0 ? 'b' : 'a'

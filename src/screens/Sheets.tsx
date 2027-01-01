@@ -8,6 +8,8 @@ import { isoDate, today } from '../lib/format'
 import { Avatar, Btn, Chips, Field, IconBadge, MoneyInput, Segmented, Sheet, useMoney } from '../ui/kit'
 import { CATEGORY_ICONS, COLORS, EMOJIS, GOAL_ICONS, icon } from '../ui/icons'
 import { useUI } from '../ui/useUI'
+import { CloudError, confirmForgot, forgotPassword, setNewPassword, signIn } from '../cloud/auth'
+import { connected, useCloud } from '../cloud/sync'
 
 const yesterday = () => {
   const d = new Date()
@@ -421,6 +423,90 @@ function Guide() {
   )
 }
 
+const AUTH_ERR: Record<string, string> = {
+  NotAuthorizedException: 'Correo o clave incorrectos',
+  UserNotFoundException: 'Correo o clave incorrectos',
+  InvalidPasswordException: 'La clave necesita mínimo 8 caracteres, con letras y números',
+  InvalidParameterException: 'Revisa los datos: la clave necesita mínimo 8 caracteres, con letras y números',
+  CodeMismatchException: 'Ese código no coincide. Revisa el correo más reciente',
+  ExpiredCodeException: 'El código venció. Pide uno nuevo',
+  LimitExceededException: 'Demasiados intentos. Espera unos minutos',
+  Network: 'Sin conexión. Inténtalo de nuevo',
+}
+function LoginForm() {
+  const close = useUI((u) => u.close)
+  const [step, setStep] = useState<'login' | 'new' | 'forgot'>('login')
+  const [email, setEmail] = useState('')
+  const [pw, setPw] = useState('')
+  const [pw2, setPw2] = useState('')
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true)
+    setErr('')
+    try {
+      await fn()
+    } catch (e) {
+      setErr(e instanceof CloudError ? (AUTH_ERR[e.code] ?? e.message) : 'Algo falló. Inténtalo de nuevo')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const done = () => (connected(email.trim().toLowerCase()), close())
+  const submit = () =>
+    run(async () => {
+      if (step === 'login') (await signIn(email, pw)) === 'ok' ? done() : setStep('new')
+      else if (step === 'new') (await setNewPassword(pw2), done())
+      else {
+        await confirmForgot(email, code, pw2)
+        await signIn(email, pw2)
+        done()
+      }
+    })
+  const ok = step === 'login' ? email.includes('@') && pw.length > 0 : step === 'new' ? pw2.length >= 8 : code.length >= 4 && pw2.length >= 8
+  return (
+    <form onSubmit={(e) => (e.preventDefault(), ok && !busy && void submit())}>
+      <div className="mb-4 flex items-center gap-3 rounded-2xl bg-card2 p-3">
+        <span className="grad grid size-11 shrink-0 place-items-center rounded-2xl text-white">{(() => { const I = icon(step === 'login' ? 'Cloud' : 'KeyRound'); return <I size={20} /> })()}</span>
+        <p className="text-sm text-mute">
+          {step === 'login' ? 'Entren los dos con su correo y verán lo mismo en todos sus dispositivos.' : step === 'new' ? 'Primer ingreso: elige tu clave definitiva.' : `Te enviamos un código a ${email}.`}
+        </p>
+      </div>
+      {step === 'login' && (
+        <>
+          <Field label="Correo"><input className="field" type="email" autoComplete="username" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+          <Field label="Clave"><input className="field" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
+        </>
+      )}
+      {step === 'forgot' && <Field label="Código del correo"><input className="field num" inputMode="numeric" autoFocus value={code} onChange={(e) => setCode(e.target.value)} /></Field>}
+      {step !== 'login' && <Field label="Clave nueva · mínimo 8, con letras y números"><input className="field" type="password" autoComplete="new-password" autoFocus={step === 'new'} value={pw2} onChange={(e) => setPw2(e.target.value)} /></Field>}
+      {err && <p role="alert" className="mb-3 rounded-2xl bg-[color-mix(in_srgb,var(--bad)_14%,transparent)] p-3 text-sm font-semibold text-bad">{err}</p>}
+      <Btn className="w-full" iconName="LogIn" disabled={!ok || busy} onClick={() => void submit()}>{busy ? 'Un momento…' : step === 'login' ? 'Entrar' : 'Guardar y entrar'}</Btn>
+      {step === 'login' && (
+        <button type="button" disabled={!email.includes('@') || busy} onClick={() => run(async () => (await forgotPassword(email), setStep('forgot')))} className="mt-3 w-full text-center text-sm font-semibold text-accent disabled:text-mute">
+          Olvidé mi clave
+        </button>
+      )}
+    </form>
+  )
+}
+
+function WhoForm() {
+  const s = useStore()
+  const close = useUI((u) => u.close)
+  return (
+    <div className="grid grid-cols-2 gap-3 pb-2">
+      {(['a', 'b'] as MemberId[]).map((id) => (
+        <motion.button whileTap={{ scale: 0.95 }} key={id} onClick={() => (s.setSettings({ me: id }), useCloud.setState({ needsWho: false }), close())} className="flex flex-col items-center gap-2 rounded-3xl bg-card2 p-5">
+          <Avatar emoji={s.members[id].emoji} size={72} />
+          <span className="font-display text-lg font-bold">{s.members[id].name}</span>
+        </motion.button>
+      ))}
+    </div>
+  )
+}
+
 export function Sheets() {
   const sheet = useUI((u) => u.sheet)
   const close = useUI((u) => u.close)
@@ -441,6 +527,8 @@ export function Sheets() {
       : s.k === 'settle' ? 'Saldar cuentas'
       : s.k === 'member' ? 'Perfil'
       : s.k === 'modo' ? 'Plan del hogar'
+      : s.k === 'login' ? 'Entrar a Nido'
+      : s.k === 'who' ? '¿Quién usa este dispositivo?'
       : 'Cómo usar Nido'
   return (
     <Sheet open={!!sheet} onClose={close} title={title}>
@@ -453,6 +541,8 @@ export function Sheets() {
       {s?.k === 'member' && <MemberForm id={s.id} />}
       {s?.k === 'modo' && <ModoPanel />}
       {s?.k === 'guide' && <Guide />}
+      {s?.k === 'login' && <LoginForm />}
+      {s?.k === 'who' && <WhoForm />}
     </Sheet>
   )
 }

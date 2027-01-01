@@ -22,6 +22,8 @@ export interface Category {
   color: string
   priority: Priority
   budget: number
+  /** posición en las listas; estable entre dispositivos */
+  order?: number
 }
 
 export interface Tx {

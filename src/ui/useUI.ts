@@ -12,6 +12,8 @@ export type SheetState =
   | { k: 'settle' }
   | { k: 'member'; id: MemberId }
   | { k: 'guide' }
+  | { k: 'login' }
+  | { k: 'who' }
   | { k: 'modo' }
   | null
 

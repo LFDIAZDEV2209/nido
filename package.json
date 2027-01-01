@@ -12,6 +12,7 @@
   "dependencies": {
     "@fontsource-variable/outfit": "^6.0.1",
     "@fontsource-variable/plus-jakarta-sans": "^6.0.2",
+    "aws4fetch": "^1.0.20",
     "lucide-react": "^1.98.0",
     "motion": "^15.1.0",
     "react": "^19.3.1",

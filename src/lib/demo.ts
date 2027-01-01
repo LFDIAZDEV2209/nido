@@ -24,7 +24,7 @@ const stepFor = (currency: string) => {
 
 export function defaultCategories(totalIncome: number, currency: string): Category[] {
   const step = stepFor(currency)
-  return CATS.map(([id, name, icon, color, priority, pct]) => ({ id, name, icon, color, priority, budget: round(totalIncome * pct, step) }))
+  return CATS.map(([id, name, icon, color, priority, pct], order) => ({ id, name, icon, color, priority, budget: round(totalIncome * pct, step), order }))
 }
 
 export function emptyData(): Data {

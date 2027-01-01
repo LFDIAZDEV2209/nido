@@ -21,7 +21,14 @@ Escenarios para ver cada estado sin tocar tus datos: `?scenario=demo | empty | a
 - `src/screens/`: Inicio, Movimientos, Plan (Presupuesto · Fijos · Metas), Hogar, y las hojas de formularios.
 - `UX_MAP.md`: flujos, estados y el contrato de API propuesto para el backend.
 
+## Nube
+
+- `src/cloud/`: login (Cognito, sin registro abierto: solo los dos usuarios creados a mano), credenciales temporales y sincronización con una tabla DynamoDB.
+- La app escribe primero en el dispositivo y sincroniza sola: al cambiar algo, al volver a la app y cada 15 s mientras está abierta. Funciona sin conexión y se pone al día al volver.
+- Si los dos cambian el mismo registro a la vez, gana el último dispositivo que sincroniza.
+- Hosting: AWS Amplify (despliegue manual del `dist/`).
+
 ## Estado
 
-- Hecho: app completa local (sin cuentas ni servidor), instalable, offline, copia/restauración en JSON, aviso diario de fijos por vencer al abrir la app.
-- Pendiente (necesita la cuenta de AWS): login de los dos, sincronización entre dispositivos, avisos push programados y por Telegram/WhatsApp.
+- Hecho: app completa, instalable, offline, login de los dos, sincronización entre dispositivos, copia/restauración en JSON, aviso diario de fijos por vencer al abrir la app.
+- Pendiente: avisos programados con la app cerrada (push web o Telegram).

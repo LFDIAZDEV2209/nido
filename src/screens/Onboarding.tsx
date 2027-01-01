@@ -7,10 +7,12 @@ import { CURRENCIES } from '../lib/format'
 import { Btn, Field, MoneyInput } from '../ui/kit'
 import { Coin, HeroBg } from '../ui/Hero3D'
 import { EMOJIS } from '../ui/icons'
+import { useUI } from '../ui/useUI'
 
 export function Onboarding() {
   const s = useStore()
   const [step, setStep] = useState(0)
+  const open = useUI((u) => u.open)
   const ok = step === 0 || (step === 1 && s.members.a.name.trim() && s.members.b.name.trim()) || step === 2
   const finish = () => {
     const total = s.members.a.income + s.members.b.income
@@ -75,6 +77,11 @@ export function Onboarding() {
             {step === 0 ? 'Empezar' : step === 1 ? 'Seguir' : 'Crear nuestro Nido'}
           </motion.button>
         </div>
+        {step === 0 && (
+          <motion.button whileTap={{ scale: 0.96 }} onClick={() => open({ k: 'login' })} className="mt-3 w-full rounded-2xl bg-white/20 py-3.5 font-display text-lg font-bold backdrop-blur">
+            Ya tenemos un Nido · Entrar
+          </motion.button>
+        )}
         {step === 0 && (
           <button onClick={() => s.replace(demoData())} className="mt-4 w-full text-center text-sm font-semibold text-white/85 underline underline-offset-4">
             Ver con datos de ejemplo
