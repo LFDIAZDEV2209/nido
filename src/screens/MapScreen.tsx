@@ -416,7 +416,7 @@ function PersonRow({ id, mine, other, active, onFocus, now }: { id: MemberId; mi
           <b className="block truncate font-display">{person.name}{mine && <span className="ml-1.5 text-xs font-semibold text-mute">tú</span>}</b>
           <span className="block truncate text-sm text-mute">
             {st === 'live' && <i className="mr-1.5 inline-block size-2 rounded-full bg-good" />}
-            {w.short}{w.when && st === 'live' && w.when !== 'ahora' ? ` · ${w.when}` : ''}{w.place && st === 'stale' ? ` · ${w.when}` : ''}{far !== null && far >= TOGETHER ? ` · a ${meters(far)} de ti` : ''}
+            {w.short}{w.place && w.when !== 'ahora' ? ` · ${w.when}` : ''}{far !== null && far >= TOGETHER ? ` · a ${meters(far)} de ti` : ''}
           </span>
         </span>
       </button>

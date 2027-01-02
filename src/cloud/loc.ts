@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { create } from 'zustand'
 import { useStore } from '../store'
 import type { MemberId } from '../types'
-import type { Place, Track, Tracks } from '../lib/geo'
+import type { Place, Pos, Track, Tracks } from '../lib/geo'
 import { getSession } from './auth'
 import { HOME, LOC_TABLE } from './config'
 import { ddb, key } from './db'
@@ -24,7 +24,8 @@ async function fetchLoc() {
     if (kind === 'place' && it.x?.S) places.push(JSON.parse(it.x.S))
     else if (kind === 'pos') {
       const x = it.x?.S ? JSON.parse(it.x.S) : null
-      tracks[id as MemberId] = { ok: !!it.ok?.BOOL, pos: it.g?.S ? JSON.parse(it.g.S) : undefined, on: !!x?.on, last: x?.last ?? 0, until: x?.until ?? 0 }
+      const pos: Pos | undefined = it.g?.S ? JSON.parse(it.g.S) : undefined
+      tracks[id as MemberId] = { ok: !!it.ok?.BOOL, pos, on: !!x?.on, last: Math.max(x?.last ?? 0, pos?.t ?? 0), until: x?.until ?? 0 }
     }
   }
   places.sort((x, y) => x.name.localeCompare(y.name))
@@ -91,7 +92,25 @@ export async function setVisible(me: MemberId, ok: boolean) {
     const t = s.tracks[me] ?? { on: false, last: 0, until: 0 }
     return { tracks: { ...s.tracks, [me]: { ...t, ok, pos: ok ? s.tracks[me]?.pos : undefined } } }
   })
+  if (ok && !isDemo()) void firstPoint(me)
   void refreshLoc()
+}
+/**
+ * Al aceptar, el celular pone el primer punto: si está quieto, Telegram podría tardar en mandar otro.
+ * Si no da permiso o falla no pasa nada: aparecerá con el próximo dato de Telegram.
+ */
+function firstPoint(me: MemberId) {
+  if (!useLoc.getState().tracks[me]?.on) return
+  navigator.geolocation?.getCurrentPosition(
+    async ({ coords, timestamp }) => {
+      const g: Pos = { lat: coords.latitude, lng: coords.longitude, acc: Math.round(coords.accuracy), t: Math.round(timestamp / 1000) }
+      // la condición impide reponer el punto si se ocultó entre tanto
+      await ddb('UpdateItem', { ...T, Key: key(`pos#${me}`), UpdateExpression: 'SET g = :g', ConditionExpression: 'ok = :t', ExpressionAttributeValues: { ':g': { S: JSON.stringify(g) }, ':t': { BOOL: true } } }).catch(() => {})
+      void refreshLoc()
+    },
+    () => {},
+    { enableHighAccuracy: true, timeout: 15_000 },
+  )
 }
 export async function savePlace(p: Place) {
   if (!isDemo()) await ddb('PutItem', { ...T, Item: { ...key(`place#${p.id}`), x: { S: JSON.stringify(p) } } })

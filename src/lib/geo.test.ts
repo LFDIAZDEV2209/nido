@@ -23,7 +23,8 @@ describe('geo', () => {
   it('estado visible', () => {
     const t: Track = { ok: true, on: true, pos: A, last: 1000, until: 0 }
     expect(liveState(t, 1100)).toBe('live')
-    expect(liveState(t, 1700)).toBe('stale')
+    expect(liveState(t, 2300)).toBe('live')
+    expect(liveState(t, 2900)).toBe('stale')
     expect(liveState({ ...t, until: 1050 }, 1100)).toBe('off')
     expect(liveState({ ...t, ok: false }, 1100)).toBe('hidden')
     expect(liveState(null, 0)).toBe('hidden')

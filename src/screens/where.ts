@@ -8,5 +8,5 @@ export function whereText(t: Track | null, places: Place[], now: number): { shor
   const id = placeAt(t.pos, places)
   const place = places.find((p) => p.id === id)
   const when = ago(now - t.last)
-  return { short: place ? `En ${place.name}` : st === 'stale' ? `Visto ${when}` : 'En vivo ahora', when, place }
+  return { short: place ? `En ${place.name}` : when === 'ahora' ? 'En vivo ahora' : `Visto ${when}`, when, place }
 }

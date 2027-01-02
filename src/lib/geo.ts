@@ -5,6 +5,7 @@ export interface Pos {
   lng: number
   acc?: number // metros
   hd?: number // rumbo, 1 a 360
+  t?: number // segundos; solo si el punto lo puso el propio celular desde la app
 }
 export interface Place extends Pos {
   id: string
@@ -46,8 +47,11 @@ export function placeAt(pos: Pos, places: Place[], prev?: string | null): string
   return near[0]?.p.id ?? null
 }
 
-/** Sin datos desde hace 10 minutos: la posición ya no se puede mostrar como actual. */
-export const STALE = 600
+/**
+ * Con el celular quieto, Telegram puede pasar más de 20 minutos sin mandar nada (visto en la prueba real):
+ * ese silencio no es un fallo. Pasada media hora sí se muestra como dato viejo.
+ */
+export const STALE = 1800
 export type LiveState = 'hidden' | 'off' | 'stale' | 'live'
 export function liveState(t: Track | null, now: number): LiveState {
   if (!t?.ok) return 'hidden'
