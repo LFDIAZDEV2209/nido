@@ -10,10 +10,13 @@ import { GetParameterCommand, SSMClient } from '@aws-sdk/client-ssm'
 import type { MemberId } from '../src/types'
 import { today } from '../src/lib/format'
 import { HELP, handleCallback, handleText, pendingText, reminders, summaryText, type Buttons, type Ctx, type Pend, type Result } from './core'
-import { LOC_HOWTO, locReport, onLocation, type LocStat } from './loc'
+import { placeAt } from '../src/lib/geo'
+import { LOC_HOWTO, arrival, locReport, onLocation, toPos } from './loc'
+import { forgetPos, loadLoc, saveLoc, setShown } from './locstore'
 import { applyWrites, delX, firstTime, getX, listX, loadData, putX } from './store'
 
 const TABLE = process.env.TABLE ?? 'nido'
+const LOC_TABLE = process.env.LOC_TABLE ?? 'nido-loc'
 const TOKEN_PARAM = process.env.TOKEN_PARAM ?? '/nido/telegram-token'
 const VERSION = '1.0.0'
 
@@ -33,6 +36,7 @@ async function tg(method: string, body: unknown) {
 
 interface IO {
   table: string
+  locTable: string
   send: (chatId: number, text: string, buttons?: Buttons) => Promise<void>
 }
 const keyboard = (buttons?: Buttons) => (buttons ? { reply_markup: { inline_keyboard: buttons.map((row) => row.map((b) => ({ text: b.text, callback_data: b.data }))) } } : {})
@@ -42,13 +46,29 @@ async function onPlace(msg: any, edited: boolean, io: IO) {
   if (msg.chat?.type !== 'private') return
   const link = await getX<{ member: MemberId }>(io.table, `tg#${msg.chat.id}`)
   if (!link) return edited ? undefined : io.send(msg.chat.id, 'Este chat aún no está conectado a un hogar. Ábrelo desde Nido → Hogar → «Conectar Telegram».')
-  const sk = `loctest#${link.member}`
-  const next = onLocation(await getX<LocStat>(io.table, sk), msg, edited)
-  if (next) await putX(io.table, sk, next, 7 * 86400)
+  const me = link.member
+  const { rows, places } = await loadLoc(io.locTable)
+  const row = rows[me]
+  const next = onLocation(row.stat, msg, edited, row.pos)
+  if (next) {
+    const pos = next.on && row.ok ? toPos(msg) : null
+    const before = row.stat?.at
+    if (pos) next.at = placeAt(pos, places, before)
+    else next.at = undefined
+    const saved = await saveLoc(io.locTable, me, row.stat?.last ?? null, next, pos)
+    const there = saved && pos ? arrival(before, next.at ?? null, places) : null
+    if (there) {
+      const [d, chats] = await Promise.all([loadData(io.table), listX<{ member: MemberId }>(io.table, 'tg#')])
+      for (const c of chats) if (c.obj.member !== me) await io.send(Number(c.sk.slice(3)), `📍 ${d.members[me].name} llegó a ${there.name}.`)
+    }
+  }
   if (edited) return // los datos siguientes llegan en silencio
   if (!msg.location.live_period) return io.send(msg.chat.id, 'Eso es un punto fijo, no lo guardé.\n\n' + LOC_HOWTO)
-  if (next) await io.send(msg.chat.id, '📍 Recibiendo tu ubicación en vivo. Por ahora es una prueba: no guardo dónde estás, solo cada cuánto llega el dato.\n\nEscribe «ubicacion» para ver cómo va.')
+  if (next) await io.send(msg.chat.id, row.ok ? '📍 Recibiendo tu ubicación en vivo. Ya sales en el mapa de Nido.' : `📍 Recibiendo tu ubicación en vivo, pero todavía no sales en el mapa.\n\n${ASK}`, row.ok ? undefined : SHOW)
 }
+const ASK = '¿Quieres que tu pareja te vea en el mapa de Nido? Se guarda solo tu último punto, nunca el recorrido, y lo ocultas cuando quieras.'
+const SHOW: Buttons = [[{ text: 'Mostrarme en el mapa', data: 'loc:on' }]]
+const HIDE: Buttons = [[{ text: 'Ocultarme del mapa', data: 'loc:off' }]]
 
 /** Procesa un mensaje o un botón de Telegram. Independiente del transporte para poder probarlo. */
 export async function onUpdate(update: any, io: IO) {
@@ -74,8 +94,14 @@ export async function onUpdate(update: any, io: IO) {
 
   const ctx: Ctx = { data: await loadData(io.table), me: link.member, today: today() }
   if (/^\/?ubicaci[oó]n$/i.test(text)) {
-    const [a, b] = await Promise.all([getX<LocStat>(io.table, 'loctest#a'), getX<LocStat>(io.table, 'loctest#b')])
-    return io.send(chatId, `${locReport({ a, b }, ctx.data.members, Date.now() / 1000)}\n\n${LOC_HOWTO}`)
+    const { rows } = await loadLoc(io.locTable)
+    const report = locReport({ a: rows.a.stat, b: rows.b.stat }, { a: rows.a.ok, b: rows.b.ok }, ctx.data.members, Date.now() / 1000)
+    return io.send(chatId, `${report}\n\n${LOC_HOWTO}`, rows[ctx.me].ok ? HIDE : SHOW)
+  }
+  const shown = String(update.callback_query?.data ?? '').match(/^loc:(on|off)$/)
+  if (shown) {
+    await setShown(io.locTable, ctx.me, shown[1] === 'on')
+    return io.send(chatId, shown[1] === 'on' ? 'Listo: sales en el mapa de Nido desde tu próximo dato. Para ocultarte, escribe «ubicacion».' : 'Listo: ya no sales en el mapa y borré tu último punto.')
   }
   let r: Result
   if (update.callback_query) r = handleCallback(ctx, String(update.callback_query.data ?? ''))
@@ -96,7 +122,7 @@ async function telegramWebhook(event: any) {
     // las ediciones de ubicación son muchas y ya se ordenan por su hora: no necesitan marca de repetido
     if (update.edited_message || (await firstTime(TABLE, `seen#${update.update_id}`))) {
       if (update.callback_query) await tg('answerCallbackQuery', { callback_query_id: update.callback_query.id }).catch(() => {})
-      await onUpdate(update, { table: TABLE, send: async (chat_id, text, buttons) => void (await tg('sendMessage', { chat_id, text, ...keyboard(buttons) })) })
+      await onUpdate(update, { table: TABLE, locTable: LOC_TABLE, send: async (chat_id, text, buttons) => void (await tg('sendMessage', { chat_id, text, ...keyboard(buttons) })) })
     }
   } catch (e) {
     console.error('update failed', (e as Error).message)
@@ -167,6 +193,15 @@ export const handler = async (event: any) => {
   if (!event.requestContext && event.action === 'remind') {
     // Lo dispara un reloj de AWS: cada mañana, recordatorios; los domingos, además, el resumen de la semana.
     const data = await loadData(TABLE)
+    if (!event.dry) {
+      // quien ya no comparte no deja su último punto guardado
+      const { rows } = await loadLoc(LOC_TABLE).catch(() => ({ rows: null }))
+      const now = Date.now() / 1000
+      for (const m of ['a', 'b'] as MemberId[]) {
+        const x = rows?.[m]
+        if (x?.pos && (!x.stat?.on || (x.stat.until && now > x.stat.until) || now - x.stat.last > 86400)) await forgetPos(LOC_TABLE, m)
+      }
+    }
     const sent: { member: MemberId; text: string }[] = []
     for (const chat of await listX<{ member: MemberId }>(TABLE, 'tg#')) {
       const ctx: Ctx = { data, me: chat.obj.member, today: today() }
@@ -180,7 +215,7 @@ export const handler = async (event: any) => {
   if (!event.requestContext && event.action === 'test' && event.table === 'nido-test') {
     if (event.mcp) return mcp(event.mcp, event.table)
     const replies: { text: string; buttons?: Buttons }[] = []
-    await onUpdate(event.update, { table: event.table, send: async (_c, text, buttons) => void replies.push({ text, buttons }) })
+    await onUpdate(event.update, { table: event.table, locTable: 'nido-loc-test', send: async (_c, text, buttons) => void replies.push({ text, buttons }) })
     return { replies }
   }
   const path = String(event.rawPath ?? '')

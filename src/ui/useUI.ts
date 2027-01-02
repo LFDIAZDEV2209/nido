@@ -30,6 +30,10 @@ interface UI {
   go: (tab: Tab, planTab?: PlanTab) => void
   open: (s: SheetState) => void
   close: () => void
+  /** mapa a pantalla completa; el botón atrás del celular lo cierra */
+  map: boolean
+  openMap: () => void
+  closeMap: () => void
 }
 export const useUI = create<UI>((set) => ({
   tab: 'inicio',
@@ -49,4 +53,10 @@ export const useUI = create<UI>((set) => ({
   },
   open: (sheet) => set({ sheet }),
   close: () => set({ sheet: null }),
+  map: false,
+  openMap: () => {
+    history.pushState({ map: true }, '')
+    set({ map: true })
+  },
+  closeMap: () => (history.state?.map ? history.back() : set({ map: false })),
 }))

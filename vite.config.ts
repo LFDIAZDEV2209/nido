@@ -6,6 +6,8 @@ import { VitePWA } from 'vite-plugin-pwa'
 export default defineConfig({
   // sello de la versión, visible en Hogar → Ajustes para saber cuál está instalada
   define: { __BUILD__: JSON.stringify(new Date().toLocaleString('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) },
+  // el worker del mapa sale como .js: algunos hostings no sirven .mjs con el tipo correcto y el navegador lo rechaza
+  build: { rollupOptions: { output: { assetFileNames: (a) => (a.names?.[0]?.endsWith('.mjs') ? 'assets/maplibre-worker-[hash].js' : 'assets/[name]-[hash][extname]') } } },
   plugins: [
     react(),
     tailwindcss(),
@@ -30,7 +32,14 @@ export default defineConfig({
         ],
         shortcuts: [{ name: 'Nuevo gasto', url: '/?add=1', icons: [{ src: 'pwa-192.png', sizes: '192x192' }] }],
       },
-      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], cleanupOutdatedCaches: true },
+      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], cleanupOutdatedCaches: true,
+        // el mapa se baja la primera vez que se abre y luego queda guardado
+        globIgnores: ['**/MapScreen-*', '**/maplibre*'],
+        runtimeCaching: [
+          { urlPattern: /\/assets\/(MapScreen-|maplibre)/, handler: 'CacheFirst', options: { cacheName: 'mapa-app', expiration: { maxEntries: 8 } } },
+          { urlPattern: /^https:\/\/tiles\.openfreemap\.org\//, handler: 'StaleWhileRevalidate', options: { cacheName: 'mapa-calles', expiration: { maxEntries: 400, maxAgeSeconds: 30 * 86400 }, cacheableResponse: { statuses: [200] } } },
+        ],
+      },
     }),
   ],
 })
