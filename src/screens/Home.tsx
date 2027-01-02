@@ -12,6 +12,7 @@ import { useUI } from '../ui/useUI'
 import type { Priority } from '../types'
 import { useCloud } from '../cloud/sync'
 import { Setup } from './Setup'
+import { WhereCard } from './WhereCard'
 import { isPending, occurrences } from '../lib/schedule'
 import { today } from '../lib/format'
 import { OccRow, occKey, occPortion } from './OccRow'
@@ -180,6 +181,8 @@ export function Home() {
             </div>
           </Rise>
         )}
+
+        <WhereCard />
 
         {/* ───── Presupuesto ───── */}
         <Rise i={2}>

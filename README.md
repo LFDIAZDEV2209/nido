@@ -44,6 +44,14 @@ Escenarios para ver cada estado sin tocar tus datos: `?scenario=demo | empty | a
 - Cada persona se conecta desde la app (Hogar → «Anotar sin abrir Nido»). El token del bot vive en SSM Parameter Store (`/nido/telegram-token`), nunca en el código.
 - Empaquetar: `npx esbuild bot/index.ts --bundle --platform=node --target=node22 --format=esm --outfile=bot/dist/index.mjs --external:@aws-sdk/* --minify`
 
+## Ubicación y mapa
+
+- La ubicación llega por Telegram (ubicación en vivo compartida con el bot), porque una PWA no recibe GPS con la pantalla bloqueada.
+- `bot/loc.ts`, `bot/locstore.ts`: reciben cada dato y guardan **solo el último punto**, y únicamente si esa persona aceptó salir en el mapa. Ocultarse o dejar de compartir borra el punto.
+- Vive en una tabla aparte, `nido-loc`, sin respaldos a propósito: no queda ningún historial.
+- `src/screens/MapScreen.tsx`: mapa con MapLibre y calles de OpenFreeMap (sin llave). Se descarga solo al abrirlo.
+- `src/lib/geo.ts`: distancias, lugares y cuándo un dato ya es viejo.
+
 ## Estado
 
 - Hecho: app completa, instalable, offline, login de los dos, sincronización entre dispositivos, copia/restauración en JSON, aviso diario de fijos por vencer al abrir la app.

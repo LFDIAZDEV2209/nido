@@ -2,8 +2,8 @@ import { awsClient, awsJson } from './auth'
 import { HOME, REGION, TABLE } from './config'
 
 const URL = `https://dynamodb.${REGION}.amazonaws.com/`
-const ddb = async (op: string, body: Record<string, unknown>) => awsJson(URL, `DynamoDB_20120810.${op}`, { TableName: TABLE, ...body }, '1.0', await awsClient())
-const key = (sk: string) => ({ pk: { S: HOME }, sk: { S: sk } })
+export const ddb = async (op: string, body: Record<string, unknown>) => awsJson(URL, `DynamoDB_20120810.${op}`, { TableName: TABLE, ...body }, '1.0', await awsClient())
+export const key = (sk: string) => ({ pk: { S: HOME }, sk: { S: sk } })
 
 /**
  * Versión del formato de datos que entiende esta app. Si la nube ya está en una mayor,

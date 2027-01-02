@@ -12,9 +12,13 @@ import { Plan } from './screens/Plan'
 import { Hogar } from './screens/Hogar'
 import { Onboarding } from './screens/Onboarding'
 import { Sheets } from './screens/Sheets'
+import { MapLoading } from './screens/MapLoading'
 import { startSync, useCloud } from './cloud/sync'
 import { startUpdates } from './lib/update'
-import { useState } from 'react'
+import { Suspense, lazy, useState } from 'react'
+
+// el mapa pesa: solo se descarga cuando alguien lo abre
+const MapScreen = lazy(() => import('./screens/MapScreen').catch(() => import('./screens/MapFail')))
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'inicio', label: 'Inicio', icon: 'LayoutDashboard' },
@@ -56,8 +60,8 @@ export default function App() {
   const [updating, setUpdating] = useState(false)
   useEffect(() => {
     // no interrumpe si hay un formulario abierto: espera a que se cierre
-    const apply = startUpdates(() => !useUI.getState().sheet, () => setUpdating(true))
-    return useUI.subscribe((u) => !u.sheet && apply())
+    const apply = startUpdates(() => !useUI.getState().sheet && !useUI.getState().map, () => setUpdating(true))
+    return useUI.subscribe((u) => !u.sheet && !u.map && apply())
   }, [])
   // título fijo arriba al desplazarse, como en una app nativa: siempre se sabe en qué pantalla se está
   const [scrolled, setScrolled] = useState(false)
@@ -67,9 +71,16 @@ export default function App() {
     return () => removeEventListener('scroll', on)
   }, [])
   const sheetOpen = useUI((u) => !!u.sheet)
+  const map = useUI((u) => u.map)
   useEffect(() => {
-    document.body.classList.toggle('sheet-open', sheetOpen)
-  }, [sheetOpen])
+    document.body.classList.toggle('sheet-open', sheetOpen || map)
+  }, [sheetOpen, map])
+  useEffect(() => {
+    const back = () => useUI.setState({ map: !!history.state?.map })
+    back() // si la app se recargó con el mapa abierto, lo reabre
+    addEventListener('popstate', back)
+    return () => removeEventListener('popstate', back)
+  }, [])
   const needsWho = useCloud((c) => c.needsWho)
   useEffect(() => {
     if (!new URLSearchParams(location.search).has('scenario')) startSync()
@@ -147,6 +158,15 @@ export default function App() {
           <NavBtn t={TABS[3]} />
         </div>
       </nav>
+      <AnimatePresence>
+        {map && (
+          <motion.div key="map" role="dialog" aria-modal aria-label="Mapa" className="fixed inset-0 z-[45] bg-bg" initial={{ opacity: 0, scale: 1.04 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 1.04 }} transition={{ duration: 0.22 }}>
+            <Suspense fallback={<MapLoading />}>
+              <MapScreen />
+            </Suspense>
+          </motion.div>
+        )}
+      </AnimatePresence>
       <Sheets />
       {updating && <div role="status" className="grad fixed inset-x-0 top-0 z-[60] py-2 text-center text-sm font-bold text-white">Actualizando Nido…</div>}
     </div>
