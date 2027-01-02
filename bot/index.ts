@@ -10,6 +10,7 @@ import { GetParameterCommand, SSMClient } from '@aws-sdk/client-ssm'
 import type { MemberId } from '../src/types'
 import { today } from '../src/lib/format'
 import { HELP, handleCallback, handleText, pendingText, reminders, summaryText, type Buttons, type Ctx, type Pend, type Result } from './core'
+import { LOC_HOWTO, locReport, onLocation, type LocStat } from './loc'
 import { applyWrites, delX, firstTime, getX, listX, loadData, putX } from './store'
 
 const TABLE = process.env.TABLE ?? 'nido'
@@ -36,8 +37,23 @@ interface IO {
 }
 const keyboard = (buttons?: Buttons) => (buttons ? { reply_markup: { inline_keyboard: buttons.map((row) => row.map((b) => ({ text: b.text, callback_data: b.data }))) } } : {})
 
+/** Ubicación en vivo: cada persona la enciende y la apaga desde su propio Telegram. */
+async function onPlace(msg: any, edited: boolean, io: IO) {
+  if (msg.chat?.type !== 'private') return
+  const link = await getX<{ member: MemberId }>(io.table, `tg#${msg.chat.id}`)
+  if (!link) return edited ? undefined : io.send(msg.chat.id, 'Este chat aún no está conectado a un hogar. Ábrelo desde Nido → Hogar → «Conectar Telegram».')
+  const sk = `loctest#${link.member}`
+  const next = onLocation(await getX<LocStat>(io.table, sk), msg, edited)
+  if (next) await putX(io.table, sk, next, 7 * 86400)
+  if (edited) return // los datos siguientes llegan en silencio
+  if (!msg.location.live_period) return io.send(msg.chat.id, 'Eso es un punto fijo, no lo guardé.\n\n' + LOC_HOWTO)
+  if (next) await io.send(msg.chat.id, '📍 Recibiendo tu ubicación en vivo. Por ahora es una prueba: no guardo dónde estás, solo cada cuánto llega el dato.\n\nEscribe «ubicacion» para ver cómo va.')
+}
+
 /** Procesa un mensaje o un botón de Telegram. Independiente del transporte para poder probarlo. */
 export async function onUpdate(update: any, io: IO) {
+  const place = update.message?.location ? update.message : update.edited_message?.location ? update.edited_message : null
+  if (place) return onPlace(place, !update.message, io)
   const msg = update.message ?? update.callback_query?.message
   const from = update.message?.from ?? update.callback_query?.from
   if (!msg || !from || msg.chat?.type !== 'private') return
@@ -57,6 +73,10 @@ export async function onUpdate(update: any, io: IO) {
   if (!link) return io.send(chatId, 'Este chat aún no está conectado a un hogar.\n\nAbre Nido → Hogar → «Conectar Telegram» y toca el botón: te trae aquí ya vinculado.')
 
   const ctx: Ctx = { data: await loadData(io.table), me: link.member, today: today() }
+  if (/^\/?ubicaci[oó]n$/i.test(text)) {
+    const [a, b] = await Promise.all([getX<LocStat>(io.table, 'loctest#a'), getX<LocStat>(io.table, 'loctest#b')])
+    return io.send(chatId, `${locReport({ a, b }, ctx.data.members, Date.now() / 1000)}\n\n${LOC_HOWTO}`)
+  }
   let r: Result
   if (update.callback_query) r = handleCallback(ctx, String(update.callback_query.data ?? ''))
   else if (!text) return io.send(chatId, 'Por ahora solo entiendo texto.\n\n' + HELP)
@@ -73,7 +93,8 @@ async function telegramWebhook(event: any) {
   if (event.headers?.['x-telegram-bot-api-secret-token'] !== secretOf(t)) return { statusCode: 401, body: 'no' }
   const update = JSON.parse(event.isBase64Encoded ? Buffer.from(event.body, 'base64').toString() : (event.body ?? '{}'))
   try {
-    if (await firstTime(TABLE, `seen#${update.update_id}`)) {
+    // las ediciones de ubicación son muchas y ya se ordenan por su hora: no necesitan marca de repetido
+    if (update.edited_message || (await firstTime(TABLE, `seen#${update.update_id}`))) {
       if (update.callback_query) await tg('answerCallbackQuery', { callback_query_id: update.callback_query.id }).catch(() => {})
       await onUpdate(update, { table: TABLE, send: async (chat_id, text, buttons) => void (await tg('sendMessage', { chat_id, text, ...keyboard(buttons) })) })
     }
@@ -138,8 +159,8 @@ export const handler = async (event: any) => {
   if (!event.requestContext && event.action === 'config') return (await putX(TABLE, 'config#bot', { ...(await getX<object>(TABLE, 'config#bot')), url: process.env.FUNCTION_URL }), { ok: true })
   if (!event.requestContext && event.action === 'setup') {
     const me = await tg('getMe', {})
-    await tg('setWebhook', { url: process.env.FUNCTION_URL + 'tg', secret_token: secretOf(await token()), allowed_updates: ['message', 'callback_query'], drop_pending_updates: true })
-    await tg('setMyCommands', { commands: [{ command: 'resumen', description: 'Cómo vamos este mes' }, { command: 'pagos', description: 'Lo que falta por pagar' }, { command: 'deshacer', description: 'Borrar lo último que anoté' }, { command: 'ayuda', description: 'Cómo escribirme' }] })
+    await tg('setWebhook', { url: process.env.FUNCTION_URL + 'tg', secret_token: secretOf(await token()), allowed_updates: ['message', 'edited_message', 'callback_query'] })
+    await tg('setMyCommands', { commands: [{ command: 'resumen', description: 'Cómo vamos este mes' }, { command: 'pagos', description: 'Lo que falta por pagar' }, { command: 'ubicacion', description: 'Cómo va la ubicación en vivo' }, { command: 'deshacer', description: 'Borrar lo último que anoté' }, { command: 'ayuda', description: 'Cómo escribirme' }] })
     await putX(TABLE, 'config#bot', { url: process.env.FUNCTION_URL, telegram: me.username })
     return { ok: true, username: me.username }
   }
